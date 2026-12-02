@@ -16,4 +16,4 @@ Testes automatizados: 12 testes passaram, incluindo persistência, revisão, cá
 
 Integração real em dados fictícios: indexação, duas perguntas (uma respondível e uma sem resposta), geração, fontes, revisão e persistência após reinicialização foram verificadas com Chroma e Ollama local. Os modelos utilizados foram `embeddinggemma:latest` e `qwen2.5-coder:1.5b`; a cobertura de fontes esperadas foi 1,0 na pergunta com referência e ambas as respostas foram adequadas nesse exemplo. Isso não estabelece qualidade geral dos modelos.
 
-Consulte as instruções e limitações no README. A fase seguinte é a **fase 3 — administração**, com interface React e gerenciamento de configuração. Busca híbrida e comparação visual de ajustes permanecem para a fase 4. Modelos usados em testes locais não são recomendações e suas licenças não foram avaliadas.
+Consulte as instruções e limitações no README. A fase seguinte é registrada em `andamento-fase-3.md`. Busca híbrida e comparação visual de ajustes permanecem para a fase 4. Modelos usados em testes locais não são recomendações e suas licenças não foram avaliadas.

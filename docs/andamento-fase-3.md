@@ -1,0 +1,22 @@
+# Andamento da fase 3
+
+Atualizado em 02/12/2026. Este arquivo registra o estado para retomada em outra sessão; consulte também `plano-implementacao.md`.
+
+## Implementação
+
+- Frontend React, TypeScript e Vite em `frontend/`, com navegação para indexação, configuração, consultas e avaliação. No desenvolvimento, o Vite encaminha a API; o FastAPI serve `frontend/dist` quando o build existe ao iniciar.
+- Configuração editável pela API, com modelos informados pelo nome, avisos sobre reindexação e importação/exportação em YAML e JSON. O arquivo importado é validado e carregado no formulário, mas não ativa a configuração sem salvamento. A exportação usa os dados persistidos.
+- A interface inicia e acompanha a indexação, exibe progresso e diferenças, faz perguntas ou recupera trechos e apresenta as fontes candidatas. Não há garantia de que o gerador use todas as fontes ou responda corretamente.
+- Avaliação: cadastro, edição e exclusão de perguntas; execução e histórico; consulta de respostas, trechos e cobertura; registro de revisão humana. A exclusão solicita confirmação e preserva o histórico. A execução continua síncrona: interrupção do processo impede o salvamento; o usuário deve aguardar a conclusão.
+- As dependências npm estão fixadas em `frontend/package-lock.json`; o inventário das licenças declaradas está em `licencas-frontend.md`. Os artefatos `frontend/node_modules` e `frontend/dist` são locais e ignorados pelo Git.
+
+## Validações
+
+- Build TypeScript/Vite aprovado com Node.js 26; três testes React com DOM simulado verificaram inicialização da indexação, importação sem ativação, configuração, consulta, cadastro, execução de avaliação e revisão. As respostas da API nesses testes são simuladas.
+- Treze testes Python passaram, incluindo importação e exportação válidas, arquivo incompleto/inválido e ausência de alteração da configuração durante análise. Permanece um aviso de depreciação do Chroma no Python 3.14.
+- HTTP real em serviço temporário com dados fictícios: frontend compilado e Swagger servidos, importação/exportação, indexação, consulta com fonte, avaliação e revisão. Os modelos locais usados foram `embeddinggemma:latest` e `qwen2.5-coder:1.5b`; não são recomendações e suas licenças não foram verificadas.
+- Vite temporário serviu HTML e TSX e encaminhou chamadas para a API real. O serviço de navegador integrado estava indisponível: não foi possível inspecionar a apresentação visual, testar com navegador real ou concluir avaliação manual de acessibilidade. Testes em DOM simulado não substituem essas verificações.
+
+## Próxima etapa
+
+Antes ou durante a fase 4, verificar a interface em navegador real, inclusive navegação por teclado, responsividade e fluxos completos. A fase 4 contempla busca híbrida e comparação de execuções; a fase 5 contempla container e segurança para uso externo. Como na fase 1, a API permanece sem autenticação e deve ser usada localmente com um único processo.

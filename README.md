@@ -1,6 +1,6 @@
 # Ragnar
 
-Aplicação RAG para uma base de documentos. Consulte [o registro de execução](docs/andamento-fase-1.md) e [o plano](docs/plano-implementacao.md).
+Aplicação RAG para uma base de documentos. Consulte os registros das [fases 1](docs/andamento-fase-1.md), [2](docs/andamento-fase-2.md) e [3](docs/andamento-fase-3.md) e [o plano](docs/plano-implementacao.md).
 
 ## Executar a API
 
@@ -13,6 +13,8 @@ python3 -m venv .venv
 ```
 
 A documentação interativa fica em `http://127.0.0.1:8000/docs`. A API oferece `GET /health`, `GET /config` e `PUT /config`; o `PUT` recebe o objeto completo de configuração. O YAML é criado em `data/config.yaml` na primeira inicialização. Para mudar o local, defina `RAGNAR_CONFIG` antes de iniciar a API.
+
+O `.venv` é um ambiente local, ignorado pelo Git. Pode ser recriado com os comandos acima; as dependências são definidas em `pyproject.toml`.
 
 Os modelos de geração e embeddings começam sem seleção. Configure `documents_path` e `embedding_model` pelo `PUT /config` antes de indexar; para gerar respostas, configure também `generation_model`. A API não tem autenticação nesta etapa: mantenha-a acessível apenas localmente e use um único processo da aplicação.
 
@@ -28,6 +30,22 @@ Com a API em execução, use os comandos abaixo. As respostas são exibidas em J
 ```
 
 A CLI usa `http://127.0.0.1:8000` por padrão; defina `RAGNAR_API_URL` para outro endereço. A configuração pode ser alterada pela API ou pelo Swagger, usando o objeto completo retornado por `GET /config`.
+
+## Interface web
+
+Requer Node.js e npm. O desenvolvimento e o build foram verificados com Node.js 26. Na raiz do projeto, instale e execute:
+
+```bash
+npm ci --prefix frontend
+npm --prefix frontend run build
+.venv/bin/uvicorn ragnar.api:app --host 127.0.0.1 --port 8000
+```
+
+Acesse `http://127.0.0.1:8000/`. O FastAPI serve `frontend/dist` quando o diretório existe ao iniciar; após gerar o build pela primeira vez, reinicie a API. O build é um artefato local ignorado pelo Git; a distribuição deve incluir esse diretório junto ao projeto. Swagger continua em `/docs`.
+
+Para desenvolver a interface com atualização automática, mantenha a API em execução e, em outro terminal, execute `npm --prefix frontend run dev`. Acesse `http://127.0.0.1:5173/`; o Vite encaminha chamadas à API em `http://127.0.0.1:8000`. Para outra porta da API, defina `RAGNAR_API_PROXY` ao iniciar o Vite. Não exponha esses servidores externamente: a autenticação ainda pertence à fase 5.
+
+Na interface, importe YAML ou JSON para preencher o formulário e revise-o antes de salvar. O arquivo precisa conter todos os campos; só o botão de salvar altera a configuração ativa. A exportação usa a configuração já salva. A avaliação aguarda a resposta da API, e deve permanecer aberta até terminar; uma interrupção no processo da API não salva a execução. As fontes exibidas são candidatas e a cobertura não comprova correção. A comparação de execuções e busca híbrida serão tratadas na fase 4.
 
 ## Indexação
 
@@ -47,9 +65,12 @@ Se o índice não existir ou a configuração for incompatível, a API retorna `
 
 ```bash
 .venv/bin/python -m pytest -q
+npm --prefix frontend test
+npm --prefix frontend run build
 ```
 
 As licenças declaradas no ambiente testado constam no [inventário de dependências](docs/licencas-dependencias.md); ele deve ser revisado para cada distribuição.
+As licenças declaradas pelas dependências do frontend constam no [inventário do frontend](docs/licencas-frontend.md).
 
 ## Avaliação
 

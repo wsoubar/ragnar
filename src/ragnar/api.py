@@ -1,11 +1,17 @@
 """API HTTP da configuração e do estado do Ragnar."""
 
 import os
+import json
 from pathlib import Path
 from contextlib import asynccontextmanager
+from typing import Literal
 
+import yaml
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ValidationError
 
 from ragnar.config import Settings, SettingsStore
 from ragnar.indexing import IndexManager
@@ -42,6 +48,36 @@ def put_config(settings: Settings, request: Request):
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return settings
+
+
+class ConfigurationFile(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    content: str = Field(max_length=100_000)
+    format: Literal['json', 'yaml']
+
+
+@app.post('/config/parse', response_model=Settings)
+def parse_config(body: ConfigurationFile):
+    try:
+        data = json.loads(body.content) if body.format == 'json' else yaml.safe_load(body.content)
+        if not isinstance(data, dict) or set(data) != set(Settings.model_fields):
+            raise ValueError('O arquivo deve conter todos os campos de configuração, sem campos adicionais.')
+        return Settings.model_validate(data)
+    except (ValueError, yaml.YAMLError, ValidationError) as exc:
+        raise HTTPException(status_code=422, detail='Arquivo de configuração inválido ou incompleto.') from exc
+
+
+@app.get('/config/export/{file_format}')
+def export_config(file_format: Literal['json', 'yaml'], request: Request):
+    data = request.app.state.store.read().model_dump(mode='json')
+    if file_format == 'json':
+        content = json.dumps(data, ensure_ascii=False, indent=2)
+        media_type = 'application/json'
+    else:
+        content = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+        media_type = 'application/yaml'
+    return Response(content=content, media_type=media_type,
+                    headers={'Content-Disposition': f'attachment; filename="ragnar-config.{file_format}"'})
 
 
 @app.get("/index")
@@ -142,3 +178,9 @@ def review_evaluation(run_id: str, question_id: str, body: Review, request: Requ
         return request.app.state.evaluations.review(run_id, question_id, body)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail='Execução ou resultado não encontrado.') from exc
+
+
+# O build é opcional durante o desenvolvimento da API.
+frontend_dist = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
+if frontend_dist.is_dir():
+    app.mount('/', StaticFiles(directory=frontend_dist, html=True), name='frontend')

@@ -33,3 +33,22 @@ def test_invalid_yaml_prevents_startup(tmp_path, monkeypatch):
     from pydantic import ValidationError
     with pytest.raises(ValidationError), TestClient(app):
         pass
+
+
+def test_configuration_import_export_requires_complete_valid_configuration(tmp_path, monkeypatch):
+    monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
+    monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
+    with TestClient(app) as client:
+        original = client.get('/config').json()
+        for file_format in ('json', 'yaml'):
+            exported = client.get(f'/config/export/{file_format}')
+            assert exported.status_code == 200
+            parsed = client.post('/config/parse', json={'format': file_format, 'content': exported.text})
+            assert parsed.status_code == 200
+            assert parsed.json() == original
+        assert client.post('/config/parse', json={'format': 'yaml', 'content': 'chunk_size: 1'}).status_code == 422
+        assert client.post('/config/parse', json={'format': 'json', 'content': '{'}).status_code == 422
+        invalid = dict(original, chunk_overlap=original['chunk_size'])
+        import json
+        assert client.post('/config/parse', json={'format': 'json', 'content': json.dumps(invalid)}).status_code == 422
+        assert client.get('/config').json() == original

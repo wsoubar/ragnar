@@ -5,6 +5,7 @@
 - Leia `docs/plano-implementacao.md` antes de implementar alterações relevantes.
 - Consulte e atualize `docs/andamento-fase-1.md` ao concluir etapas da fase 1, registrando validações, pendências e o próximo passo para retomada.
 - Consulte e atualize `docs/andamento-fase-2.md` ao alterar a avaliação ou concluir etapas relacionadas.
+- Consulte e atualize `docs/andamento-fase-3.md` ao concluir etapas da interface de administração.
 - Ragnar é o nome provisório; não o altere sem orientação do usuário.
 - O plano descreve objetivos e fases, não comprova que uma funcionalidade já foi implementada. Confira o estado atual do projeto.
 - Trabalhe uma fase por vez: implemente, teste, revise e apresente os resultados antes de avançar.
@@ -41,3 +42,4 @@
 - Testes: `.venv/bin/python -m pytest -q`.
 - API local: `.venv/bin/uvicorn ragnar.api:app --host 127.0.0.1 --port 8000`.
 - CLI: `.venv/bin/ragnar --help`, com a API em execução para os comandos operacionais.
+- Frontend: `npm ci --prefix frontend`; desenvolvimento com `npm --prefix frontend run dev` e API local em execução; build com `npm --prefix frontend run build`; testes com `npm --prefix frontend test`.

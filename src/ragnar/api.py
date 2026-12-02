@@ -2,13 +2,17 @@
 
 import os
 import json
+import base64
+import binascii
+import hmac
 from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Literal
+from urllib.parse import urlsplit
 
 import yaml
 from fastapi import FastAPI, HTTPException, Request, status
-from fastapi.responses import Response
+from fastapi.responses import Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic import ValidationError
@@ -22,6 +26,10 @@ from ragnar.evaluation import EvaluationQuestion, EvaluationStore, Review, evalu
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Inicializa os armazenamentos compartilhados durante o ciclo de vida da API."""
+    key = os.environ.get('RAGNAR_API_KEY', '')
+    if (key and (len(key) < 32 or not key.isascii() or not all(c.isalnum() or c in '-_' for c in key))) or (not key and os.environ.get('RAGNAR_REQUIRE_API_KEY') == '1'):
+        raise RuntimeError('RAGNAR_API_KEY deve conter ao menos 32 caracteres ASCII, usando letras, números, hífen ou sublinhado.')
+    app.state.api_key = key
     app.state.store = SettingsStore(Path(os.environ.get("RAGNAR_CONFIG", "data/config.yaml")))
     app.state.store.read()
     app.state.index = IndexManager(Path(os.environ.get("RAGNAR_INDEX", "data/index")), app.state.store)
@@ -30,6 +38,33 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Ragnar", version="0.1.0", lifespan=lifespan)
+
+
+@app.middleware('http')
+async def protect_instance(request: Request, call_next):
+    """Protege também a interface e bloqueia alterações originadas de outros sites."""
+    key = request.app.state.api_key
+    if key:
+        authorization = request.headers.get('authorization', '')
+        valid = False
+        try:
+            scheme, encoded = authorization.split(' ', 1)
+            decoded = base64.b64decode(encoded, validate=True).decode('ascii')
+            username, password = decoded.split(':', 1)
+            valid = scheme.lower() == 'basic' and hmac.compare_digest(username, 'ragnar') and hmac.compare_digest(password, key)
+        except (ValueError, UnicodeError, binascii.Error):
+            pass
+        if not valid:
+            return JSONResponse({'detail': 'Autenticação necessária.'}, status_code=401, headers={'WWW-Authenticate': 'Basic realm="Ragnar", charset="UTF-8"', 'Cache-Control': 'no-store'})
+        origin = request.headers.get('origin')
+        if origin and request.method not in ('GET', 'HEAD', 'OPTIONS'):
+            parsed = urlsplit(origin)
+            if parsed.scheme not in ('http', 'https') or parsed.netloc.lower() != request.headers.get('host', '').lower():
+                return JSONResponse({'detail': 'Origem não permitida.'}, status_code=403)
+    response = await call_next(request)
+    if key:
+        response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @app.get("/health")
@@ -201,6 +236,6 @@ def review_evaluation(run_id: str, question_id: str, body: Review, request: Requ
 
 
 # O build é opcional durante o desenvolvimento da API.
-frontend_dist = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
+frontend_dist = Path(os.environ.get('RAGNAR_FRONTEND_DIST', str(Path(__file__).resolve().parents[2] / 'frontend' / 'dist')))
 if frontend_dist.is_dir():
     app.mount('/', StaticFiles(directory=frontend_dist, html=True), name='frontend')

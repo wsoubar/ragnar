@@ -1,0 +1,18 @@
+services:
+  ragnar:
+    build: .
+    environment:
+      RAGNAR_API_KEY: ${RAGNAR_API_KEY:?Defina RAGNAR_API_KEY no ambiente}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ragnar_data:/app/data
+      - type: bind
+        source: ${RAGNAR_DOCUMENTS_PATH:?Defina RAGNAR_DOCUMENTS_PATH no ambiente}
+        target: /app/documents
+        read_only: true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+volumes:
+  ragnar_data:

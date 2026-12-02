@@ -1,6 +1,6 @@
 # Ragnar
 
-Aplicação RAG para uma base de documentos. Consulte os registros das [fases 1](docs/andamento-fase-1.md), [2](docs/andamento-fase-2.md) e [3](docs/andamento-fase-3.md), [4](docs/andamento-fase-4.md) e [o plano](docs/plano-implementacao.md).
+Aplicação RAG para uma base de documentos. Consulte os registros das [fases 1](docs/andamento-fase-1.md), [2](docs/andamento-fase-2.md) e [3](docs/andamento-fase-3.md), [4](docs/andamento-fase-4.md), [5](docs/andamento-fase-5.md) e [o plano](docs/plano-implementacao.md).
 
 ## Executar a API
 
@@ -16,7 +16,7 @@ A documentação interativa fica em `http://127.0.0.1:8000/docs`. A API oferece 
 
 O `.venv` é um ambiente local, ignorado pelo Git. Pode ser recriado com os comandos acima; as dependências são definidas em `pyproject.toml`.
 
-Os modelos de geração e embeddings começam sem seleção. Configure `documents_path` e `embedding_model` pelo `PUT /config` antes de indexar; para gerar respostas, configure também `generation_model`. A API não tem autenticação nesta etapa: mantenha-a acessível apenas localmente e use um único processo da aplicação.
+Os modelos de geração e embeddings começam sem seleção. Configure `documents_path` e `embedding_model` pelo `PUT /config` antes de indexar; para gerar respostas, configure também `generation_model`. Sem `RAGNAR_API_KEY`, a API não exige autenticação: mantenha-a acessível apenas localmente. Para acesso externo, consulte o [guia de implantação](docs/implantacao.md). Use um único processo da aplicação.
 
 ## CLI
 
@@ -29,7 +29,7 @@ Com a API em execução, use os comandos abaixo. As respostas são exibidas em J
 .venv/bin/ragnar perguntar 'Qual é o horário de funcionamento?'
 ```
 
-A CLI usa `http://127.0.0.1:8000` por padrão; defina `RAGNAR_API_URL` para outro endereço. A configuração pode ser alterada pela API ou pelo Swagger, usando o objeto completo retornado por `GET /config`.
+Para acesso autenticado, defina `RAGNAR_API_KEY` no ambiente da CLI. A CLI usa `http://127.0.0.1:8000` por padrão; defina `RAGNAR_API_URL` para outro endereço. A configuração pode ser alterada pela API ou pelo Swagger, usando o objeto completo retornado por `GET /config`.
 
 ## Interface web
 
@@ -41,9 +41,9 @@ npm --prefix frontend run build
 .venv/bin/uvicorn ragnar.api:app --host 127.0.0.1 --port 8000
 ```
 
-Acesse `http://127.0.0.1:8000/`. O FastAPI serve `frontend/dist` quando o diretório existe ao iniciar; após gerar o build pela primeira vez, reinicie a API. O build é um artefato local ignorado pelo Git; a distribuição deve incluir esse diretório junto ao projeto. Swagger continua em `/docs`.
+Acesse `http://127.0.0.1:8000/`. O FastAPI serve `frontend/dist` quando o diretório existe ao iniciar; após gerar o build pela primeira vez, reinicie a API. O build é um artefato local ignorado pelo Git; a distribuição deve incluir esse diretório junto ao projeto. Swagger continua em `/docs`. A implantação em container está descrita no [guia](docs/implantacao.md).
 
-Para desenvolver a interface com atualização automática, mantenha a API em execução e, em outro terminal, execute `npm --prefix frontend run dev`. Acesse `http://127.0.0.1:5173/`; o Vite encaminha chamadas à API em `http://127.0.0.1:8000`. Para outra porta da API, defina `RAGNAR_API_PROXY` ao iniciar o Vite. Não exponha esses servidores externamente: a autenticação ainda pertence à fase 5.
+Para desenvolver a interface com atualização automática, mantenha a API em execução e, em outro terminal, execute `npm --prefix frontend run dev`. Acesse `http://127.0.0.1:5173/`; o Vite encaminha chamadas à API em `http://127.0.0.1:8000`. Para outra porta da API, defina `RAGNAR_API_PROXY` ao iniciar o Vite. Não exponha esses servidores de desenvolvimento externamente.
 
 Na interface, importe YAML ou JSON para preencher o formulário e revise-o antes de salvar. O arquivo precisa conter todos os campos; só o botão de salvar altera a configuração ativa. A exportação usa a configuração já salva. A avaliação aguarda a resposta da API, e deve permanecer aberta até terminar; uma interrupção no processo da API não salva a execução. As fontes exibidas são candidatas e a cobertura não comprova correção. Em Avaliação, selecione duas execuções para comparar configurações, cobertura, respostas e trechos por pergunta.
 
@@ -89,3 +89,7 @@ Com o índice pronto, execute `POST /evaluation/runs` ou `.venv/bin/ragnar avali
 Para cada pergunta com fontes de referência, `source_recall` é o número de caminhos distintos encontrados dividido pelo número de caminhos esperados. `mean_source_recall` é a média por pergunta das taxas disponíveis, excluindo perguntas sem fontes e erros de recuperação. A métrica indica presença de arquivos entre os trechos retornados, não comprova relevância do trecho, qualidade da resposta ou ausência de alucinações. Não há pontuação automática de fatos nem de perguntas sem resposta.
 
 Revise cada resultado por `POST /evaluation/runs/{run_id}/results/{question_id}/reviews` com `{"verdict":"correct","notes":"Conferido com a fonte."}`. Os valores aceitos são `correct`, `partial`, `incorrect` e `uncertain`. Cada revisão acrescenta uma entrada com data; as respostas e fatos esperados permanecem disponíveis para conferência. O Swagger em `/docs` detalha os contratos. Para comparar estratégias, execute uma avaliação com `search_strategy: semantic`, altere para `hybrid` e execute novamente sem alterar as perguntas ou o índice. Na interface, escolha as duas execuções em “Comparar avaliações”. O aviso identifica conjuntos diferentes ou processamento incompleto; confira também índice, configurações, erros e quantidade de perguntas com fontes antes de interpretar as médias. Execuções parciais podem ter métricas calculadas sobre subconjuntos diferentes. Uma comparação não prova superioridade geral de uma estratégia.
+
+## Implantação
+
+O [guia de implantação](docs/implantacao.md) apresenta Docker Compose, persistência, autenticação, acesso ao Ollama, HTTPS por proxy e integração externa. O Compose exige uma chave e publica o serviço apenas no loopback.

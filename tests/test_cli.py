@@ -43,3 +43,15 @@ def test_errors_exit_nonzero(monkeypatch):
     monkeypatch.setattr('ragnar.cli.httpx.request', reject)
     result = runner.invoke(app, ['perguntar', 'Algo?'])
     assert result.exit_code == 1 and 'Execute a reindexação.' in result.output
+
+
+def test_cli_sends_configured_credentials(monkeypatch):
+    """Verifica o envio da chave pela CLI sem exibi-la na saída."""
+    def mock_request(method, url, **kwargs):
+        assert kwargs['auth'] == ('ragnar', 'a' * 32)
+        return httpx.Response(200, json={'status': 'ok'}, request=httpx.Request(method, url))
+    monkeypatch.setattr('ragnar.cli.httpx.request', mock_request)
+    monkeypatch.setenv('RAGNAR_API_KEY', 'a' * 32)
+    result = runner.invoke(app, ['estado'])
+    assert result.exit_code == 0
+    assert 'a' * 32 not in result.output

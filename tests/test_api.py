@@ -1,3 +1,5 @@
+"""Testes da API de configuração, persistência e importação e exportação."""
+
 import yaml
 from fastapi.testclient import TestClient
 
@@ -5,6 +7,7 @@ from ragnar.api import app
 
 
 def test_configuration_persists_and_rejects_invalid_updates(tmp_path, monkeypatch):
+    """Verifica persistência, validação e restauração da configuração após reinício."""
     path = tmp_path / "settings" / "config.yaml"
     monkeypatch.setenv("RAGNAR_CONFIG", str(path))
     with TestClient(app) as client:
@@ -26,6 +29,7 @@ def test_configuration_persists_and_rejects_invalid_updates(tmp_path, monkeypatc
 
 
 def test_invalid_yaml_prevents_startup(tmp_path, monkeypatch):
+    """Verifica que uma configuração inválida impede o início da API."""
     path = tmp_path / "config.yaml"
     path.write_text("chunk_size: 0\n", encoding="utf-8")
     monkeypatch.setenv("RAGNAR_CONFIG", str(path))
@@ -36,6 +40,7 @@ def test_invalid_yaml_prevents_startup(tmp_path, monkeypatch):
 
 
 def test_configuration_import_export_requires_complete_valid_configuration(tmp_path, monkeypatch):
+    """Verifica importação e exportação sem aplicar arquivos inválidos."""
     monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
     monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
     with TestClient(app) as client:

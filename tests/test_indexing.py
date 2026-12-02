@@ -1,3 +1,5 @@
+"""Testes do ciclo de indexação, falhas e acesso concorrente."""
+
 import time
 from dataclasses import replace
 
@@ -8,14 +10,17 @@ from ragnar.api import app
 
 
 class FakeEmbedder:
+    """Simula embeddings de documentos sem depender do Ollama."""
     def __init__(self, **kwargs):
         pass
 
     def run(self, documents):
+        """Busca uma execução persistida pelo identificador."""
         return {'documents': [replace(doc, embedding=[float(len(doc.content)), 1.0, 2.0]) for doc in documents]}
 
 
 def wait(client):
+    """Aguarda o fim da indexação iniciada pela API de teste."""
     for _ in range(200):
         state = client.get('/index').json()
         if state['status'] != 'running':
@@ -25,6 +30,7 @@ def wait(client):
 
 
 def test_index_lifecycle(tmp_path, monkeypatch):
+    """Verifica criação, reindexação, alterações de arquivos e preservação em falhas."""
     monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
     monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
     monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', FakeEmbedder)
@@ -67,6 +73,7 @@ def test_index_lifecycle(tmp_path, monkeypatch):
 
 
 def test_empty_folder_is_valid(tmp_path, monkeypatch):
+    """Verifica que uma pasta sem documentos produz um índice válido."""
     monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
     monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
     with TestClient(app) as client:
@@ -78,6 +85,7 @@ def test_empty_folder_is_valid(tmp_path, monkeypatch):
 
 
 def test_embedding_failure_preserves_active_index(tmp_path, monkeypatch):
+    """Verifica que uma falha de embeddings preserva o índice ativo."""
     monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
     monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
     monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', FakeEmbedder)
@@ -92,7 +100,9 @@ def test_embedding_failure_preserves_active_index(tmp_path, monkeypatch):
         old = wait(client)
         assert old['status'] == 'succeeded'
         class BrokenEmbedder(FakeEmbedder):
+            """Simula uma falha na geração de embeddings."""
             def run(self, documents):
+                """Busca uma execução persistida pelo identificador."""
                 raise RuntimeError('falha simulada')
         monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', BrokenEmbedder)
         client.post('/index')
@@ -103,11 +113,14 @@ def test_embedding_failure_preserves_active_index(tmp_path, monkeypatch):
 
 
 def test_concurrent_request_and_configuration_are_rejected(tmp_path, monkeypatch):
+    """Verifica bloqueio de indexação e alteração de configuração concorrentes."""
     from threading import Event
 
     entered, release = Event(), Event()
     class BlockingEmbedder(FakeEmbedder):
+        """Bloqueia a indexação para testar solicitações concorrentes."""
         def run(self, documents):
+            """Busca uma execução persistida pelo identificador."""
             entered.set()
             assert release.wait(5)
             return super().run(documents)

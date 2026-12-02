@@ -1,3 +1,5 @@
+"""Testes do cadastro, execução, histórico e revisão das avaliações."""
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -8,6 +10,7 @@ from ragnar.query import QueryUnavailable
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
+    """Inicializa uma API de teste com arquivos isolados em diretório temporário."""
     monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
     monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
     monkeypatch.setenv('RAGNAR_EVALUATION', str(tmp_path / 'evaluation.sqlite3'))
@@ -16,6 +19,7 @@ def client(tmp_path, monkeypatch):
 
 
 def prepare_index(client):
+    """Cria um manifesto compatível para os testes de avaliação simulada."""
     index = client.app.state.index
     manifest = {'collection': 'example', 'signature': signature(index.settings_store.read()), 'files': {'a.md': 'hash'}, 'chunks': 1}
     index.root.mkdir(parents=True, exist_ok=True)
@@ -24,6 +28,7 @@ def prepare_index(client):
 
 
 def test_questions_runs_reviews_and_restart(client, monkeypatch):
+    """Exercita perguntas, execução, revisões e persistência no banco."""
     assert client.post('/evaluation/runs').status_code == 422
     assert client.post('/evaluation/questions', json={'question': 'Qual?', 'unanswerable': True, 'expected_facts': ['algo']}).status_code == 422
     assert client.post('/evaluation/questions', json={'question': 'Qual?'}).status_code == 422
@@ -60,10 +65,12 @@ def test_questions_runs_reviews_and_restart(client, monkeypatch):
 
 
 def test_partial_run_and_configuration_change(client, monkeypatch):
+    """Verifica execução parcial por erro de geração ou alteração de configuração."""
     client.post('/evaluation/questions', json={'question': 'Teste', 'reference_sources': ['a.md']})
     prepare_index(client)
     monkeypatch.setattr('ragnar.evaluation.retrieve', lambda index, question: (index.settings_store.read(), [{'source': 'a.md'}]))
     def broken(*args):
+        """Simula a indisponibilidade do serviço de geração."""
         raise QueryUnavailable('Ollama indisponível')
     monkeypatch.setattr('ragnar.evaluation.answer', broken)
     run = client.post('/evaluation/runs').json()
@@ -71,6 +78,7 @@ def test_partial_run_and_configuration_change(client, monkeypatch):
     assert run['summary']['generation_errors'] == 1
     assert run['results'][0]['retrieval']['source_recall'] == 1
     def changed(index, question):
+        """Simula uma mudança de configuração durante a avaliação."""
         old = index.settings_store.read()
         new = old.model_copy(update={'top_k': 3})
         index.settings_store.write(new)

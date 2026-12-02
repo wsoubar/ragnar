@@ -10,6 +10,7 @@ app = typer.Typer(no_args_is_help=True, help="Cliente da API do Ragnar.")
 
 
 def request(method, path, body=None):
+    """Envia uma solicitação à API e apresenta o resultado ou um erro na CLI."""
     base_url = os.environ.get('RAGNAR_API_URL', 'http://127.0.0.1:8000').rstrip('/')
     try:
         response = httpx.request(method, base_url + path, json=body, timeout=180.0)

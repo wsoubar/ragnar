@@ -21,6 +21,7 @@ from ragnar.evaluation import EvaluationQuestion, EvaluationStore, Review, evalu
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Inicializa os armazenamentos compartilhados durante o ciclo de vida da API."""
     app.state.store = SettingsStore(Path(os.environ.get("RAGNAR_CONFIG", "data/config.yaml")))
     app.state.store.read()
     app.state.index = IndexManager(Path(os.environ.get("RAGNAR_INDEX", "data/index")), app.state.store)
@@ -33,16 +34,19 @@ app = FastAPI(title="Ragnar", version="0.1.0", lifespan=lifespan)
 
 @app.get("/health")
 def health():
+    """Informa que a API está respondendo."""
     return {"status": "ok"}
 
 
 @app.get("/config", response_model=Settings)
 def get_config(request: Request):
+    """Retorna a configuração persistida da instância."""
     return request.app.state.store.read()
 
 
 @app.put("/config", response_model=Settings)
 def put_config(settings: Settings, request: Request):
+    """Atualiza a configuração validada, respeitando a trava de indexação."""
     try:
         request.app.state.index.update_config(settings)
     except RuntimeError as exc:
@@ -51,6 +55,7 @@ def put_config(settings: Settings, request: Request):
 
 
 class ConfigurationFile(BaseModel):
+    """Representa o conteúdo e formato de um arquivo de configuração importado."""
     model_config = ConfigDict(extra='forbid')
     content: str = Field(max_length=100_000)
     format: Literal['json', 'yaml']
@@ -58,6 +63,7 @@ class ConfigurationFile(BaseModel):
 
 @app.post('/config/parse', response_model=Settings)
 def parse_config(body: ConfigurationFile):
+    """Valida um arquivo completo de configuração sem aplicá-lo."""
     try:
         data = json.loads(body.content) if body.format == 'json' else yaml.safe_load(body.content)
         if not isinstance(data, dict) or set(data) != set(Settings.model_fields):
@@ -69,6 +75,7 @@ def parse_config(body: ConfigurationFile):
 
 @app.get('/config/export/{file_format}')
 def export_config(file_format: Literal['json', 'yaml'], request: Request):
+    """Disponibiliza a configuração atual para download em JSON ou YAML."""
     data = request.app.state.store.read().model_dump(mode='json')
     if file_format == 'json':
         content = json.dumps(data, ensure_ascii=False, indent=2)
@@ -82,11 +89,13 @@ def export_config(file_format: Literal['json', 'yaml'], request: Request):
 
 @app.get("/index")
 def index_status(request: Request):
+    """Retorna o estado atual da indexação."""
     return request.app.state.index.status()
 
 
 @app.post("/index", status_code=status.HTTP_202_ACCEPTED)
 def index_start(request: Request):
+    """Solicita a indexação assíncrona da base de documentos."""
     try:
         request.app.state.index.start()
     except ValueError as exc:
@@ -97,12 +106,14 @@ def index_start(request: Request):
 
 
 class Question(BaseModel):
+    """Valida o texto de uma pergunta enviada à API."""
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=10000)
 
 
 @app.post("/retrieve")
 def retrieve_documents(body: Question, request: Request):
+    """Retorna fontes para uma pergunta sem gerar uma resposta."""
     try:
         _, sources = retrieve(request.app.state.index, body.question)
         return {"sources": sources}
@@ -114,6 +125,7 @@ def retrieve_documents(body: Question, request: Request):
 
 @app.post("/ask")
 def ask_question(body: Question, request: Request):
+    """Recupera fontes e gera uma resposta para a pergunta."""
     try:
         settings, sources = retrieve(request.app.state.index, body.question)
         return {"answer": answer(settings, body.question, sources), "sources": sources}
@@ -125,16 +137,19 @@ def ask_question(body: Question, request: Request):
 
 @app.get('/evaluation/questions')
 def evaluation_questions(request: Request):
+    """Lista as perguntas cadastradas para avaliação."""
     return request.app.state.evaluations.questions()
 
 
 @app.post('/evaluation/questions', status_code=201)
 def create_evaluation_question(body: EvaluationQuestion, request: Request):
+    """Cadastra uma pergunta de avaliação."""
     return request.app.state.evaluations.save_question(body)
 
 
 @app.put('/evaluation/questions/{question_id}')
 def update_evaluation_question(question_id: str, body: EvaluationQuestion, request: Request):
+    """Atualiza uma pergunta de avaliação existente."""
     try:
         return request.app.state.evaluations.save_question(body, question_id)
     except KeyError as exc:
@@ -143,6 +158,7 @@ def update_evaluation_question(question_id: str, body: EvaluationQuestion, reque
 
 @app.delete('/evaluation/questions/{question_id}', status_code=204)
 def delete_evaluation_question(question_id: str, request: Request):
+    """Exclui uma pergunta do conjunto de avaliação."""
     try:
         request.app.state.evaluations.delete_question(question_id)
     except KeyError as exc:
@@ -151,6 +167,7 @@ def delete_evaluation_question(question_id: str, request: Request):
 
 @app.post('/evaluation/runs', status_code=201)
 def run_evaluation(request: Request):
+    """Executa o conjunto de avaliação sobre o índice ativo."""
     try:
         return evaluate(request.app.state.evaluations, request.app.state.index)
     except ValueError as exc:
@@ -161,11 +178,13 @@ def run_evaluation(request: Request):
 
 @app.get('/evaluation/runs')
 def evaluation_runs(request: Request):
+    """Lista o histórico de execuções de avaliação."""
     return request.app.state.evaluations.runs()
 
 
 @app.get('/evaluation/runs/{run_id}')
 def evaluation_run(run_id: str, request: Request):
+    """Retorna uma execução de avaliação pelo identificador."""
     try:
         return request.app.state.evaluations.run(run_id)
     except KeyError as exc:
@@ -174,6 +193,7 @@ def evaluation_run(run_id: str, request: Request):
 
 @app.post('/evaluation/runs/{run_id}/results/{question_id}/reviews', status_code=201)
 def review_evaluation(run_id: str, question_id: str, body: Review, request: Request):
+    """Registra uma revisão humana de um resultado."""
     try:
         return request.app.state.evaluations.review(run_id, question_id, body)
     except KeyError as exc:

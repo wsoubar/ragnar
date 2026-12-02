@@ -1,3 +1,5 @@
+"""Testes de recuperação semântica e geração de respostas com fontes."""
+
 from dataclasses import replace
 import time
 
@@ -8,33 +10,40 @@ from ragnar.api import app
 
 
 class DocumentEmbedder:
+    """Simula embeddings de documentos para os testes de consulta."""
     def __init__(self, **kwargs):
         pass
 
     def run(self, documents):
+        """Busca uma execução persistida pelo identificador."""
         return {'documents': [replace(doc, embedding=[1.0, 2.0, 3.0]) for doc in documents]}
 
 
 class TextEmbedder:
+    """Simula o embedding da pergunta para os testes de consulta."""
     def __init__(self, **kwargs):
         pass
 
     def run(self, text):
+        """Busca uma execução persistida pelo identificador."""
         return {'embedding': [1.0, 2.0, 3.0]}
 
 
 class Generator:
+    """Simula a geração e registra as mensagens enviadas ao modelo."""
     messages = None
 
     def __init__(self, **kwargs):
         pass
 
     def run(self, messages):
+        """Busca uma execução persistida pelo identificador."""
         Generator.messages = messages
         return {'replies': [ChatMessage.from_assistant('A biblioteca fecha às 18h. [1]')]}
 
 
 def wait_index(client):
+    """Aguarda uma indexação bem-sucedida ou sinaliza falha no teste."""
     for _ in range(200):
         state = client.get('/index').json()
         if state['status'] != 'running':
@@ -45,6 +54,7 @@ def wait_index(client):
 
 
 def test_retrieval_and_answer_with_sources(tmp_path, monkeypatch):
+    """Verifica recuperação, fontes, resposta e incompatibilidade do índice."""
     monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
     monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
     monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', DocumentEmbedder)
@@ -77,6 +87,7 @@ def test_retrieval_and_answer_with_sources(tmp_path, monkeypatch):
 
 
 def test_empty_index_and_model_errors(tmp_path, monkeypatch):
+    """Verifica índice vazio e tratamento de falhas dos modelos."""
     monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
     monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
     monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', DocumentEmbedder)
@@ -100,16 +111,20 @@ def test_empty_index_and_model_errors(tmp_path, monkeypatch):
         config['generation_model'] = 'fake-gen'
         client.put('/config', json=config)
         class BrokenGenerator:
+            """Simula uma falha interna do gerador."""
             def __init__(self, **kwargs):
                 pass
             def run(self, messages):
+                """Busca uma execução persistida pelo identificador."""
                 raise RuntimeError('erro interno secreto')
         monkeypatch.setattr('ragnar.query.OllamaChatGenerator', BrokenGenerator)
         result = client.post('/ask', json={'question': 'Algo?'})
         assert result.status_code == 502
         assert 'secreto' not in result.text
         class BrokenEmbedder(TextEmbedder):
+            """Simula uma falha na geração de embeddings."""
             def run(self, text):
+                """Busca uma execução persistida pelo identificador."""
                 raise RuntimeError('erro interno secreto')
         monkeypatch.setattr('ragnar.query.OllamaTextEmbedder', BrokenEmbedder)
         result = client.post('/retrieve', json={'question': 'Algo?'})

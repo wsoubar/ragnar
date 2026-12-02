@@ -15,6 +15,7 @@ from haystack_integrations.document_stores.chroma import ChromaDocumentStore
 
 
 def signature(settings):
+    """Reúne as opções que determinam a compatibilidade de um índice."""
     return {
         "documents_path": str(Path(settings.documents_path).resolve()),
         "embedding_model": settings.embedding_model,
@@ -27,16 +28,19 @@ def signature(settings):
 
 
 def _excluded(path, patterns):
+    """Verifica se um caminho ou nome corresponde aos padrões de exclusão."""
     return any(fnmatch.fnmatchcase(path, p) or fnmatch.fnmatchcase(path + '/', p.rstrip('/') + '/')
                or fnmatch.fnmatchcase(Path(path).name, p) for p in patterns)
 
 
 def scan(settings):
+    """Lê arquivos TXT e Markdown permitidos e calcula seus hashes."""
     root = Path(settings.documents_path).resolve()
     if not root.is_dir():
         raise ValueError(f"Pasta de documentos não encontrada: {root}")
     result = {}
     def onerror(error):
+        """Interrompe a leitura quando a varredura encontra um erro de acesso."""
         raise error
     for current, dirs, files in os.walk(root, followlinks=False, onerror=onerror):
         base = Path(current)
@@ -53,7 +57,9 @@ def scan(settings):
 
 
 def chunks(files, settings):
+    """Divide os textos em trechos sobrepostos e registra sua localização na origem."""
     docs = []
+    # Cada novo trecho reutiliza o final do anterior para preservar contexto.
     step = settings.chunk_size - settings.chunk_overlap
     for path, (_, content) in files.items():
         for start in range(0, len(content), step):
@@ -69,6 +75,7 @@ def chunks(files, settings):
 
 
 class IndexManager:
+    """Gerencia o índice ativo e o estado da indexação em segundo plano."""
     def __init__(self, root, settings_store):
         self.root = Path(root)
         self.settings_store = settings_store
@@ -76,12 +83,14 @@ class IndexManager:
         self.state = {"status": "idle", "phase": None, "processed": 0, "total": 0, "error": None, "result": None}
 
     def manifest(self):
+        """Lê o manifesto do índice ativo, se ele existir."""
         path = self.root / 'manifest.json'
         if not path.exists():
             return None
         return json.loads(path.read_text(encoding='utf-8'))
 
     def status(self):
+        """Informa o progresso e se a configuração exige uma nova indexação."""
         with self.lock:
             state = dict(self.state)
             manifest = self.manifest()
@@ -91,12 +100,14 @@ class IndexManager:
             return state
 
     def update_config(self, settings):
+        """Atualiza a configuração quando não há indexação em andamento."""
         with self.lock:
             if self.state['status'] == 'running':
                 raise RuntimeError('A configuração não pode ser alterada durante a indexação.')
             self.settings_store.write(settings)
 
     def start(self):
+        """Valida as condições iniciais e inicia a indexação em outra thread."""
         with self.lock:
             if self.state['status'] == 'running':
                 raise RuntimeError('Já existe uma indexação em andamento.')
@@ -107,6 +118,7 @@ class IndexManager:
             Thread(target=self._run, args=(settings,), daemon=True).start()
 
     def _run(self, settings):
+        """Gera embeddings, grava uma nova coleção e ativa seu manifesto ao concluir."""
         try:
             files = scan(settings)
             old = self.manifest()
@@ -121,6 +133,7 @@ class IndexManager:
             if documents:
                 embedder = OllamaDocumentEmbedder(model=settings.embedding_model, url=str(settings.ollama_url), progress_bar=False)
                 embedded = []
+                # O processamento em lotes permite acompanhar o progresso no estado da API.
                 for i in range(0, len(documents), 32):
                     batch = documents[i:i + 32]
                     output = embedder.run(documents=batch)['documents']
@@ -131,6 +144,7 @@ class IndexManager:
                         self.state['processed'] = len(embedded)
                 documents = embedded
             collection = 'ragnar_' + uuid4().hex
+            # Cada execução cria uma coleção própria; a anterior segue ativa até a troca do manifesto.
             self.root.mkdir(parents=True, exist_ok=True)
             store = ChromaDocumentStore(collection_name=collection, persist_path=str(self.root / 'chroma'))
             if documents:

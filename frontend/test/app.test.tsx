@@ -57,6 +57,9 @@ describe('interface administrativa', () => {
     await user.click(screen.getByRole('button', {name:/Salvar configuração/}))
     await screen.findByText('Configuração salva. Verifique o estado do índice.')
     expect(savedConfig.documents_path).toBe('/base')
+    await user.selectOptions(screen.getByLabelText('Estratégia'), 'hybrid')
+    await user.click(screen.getByRole('button', {name:/Salvar configuração/}))
+    await waitFor(() => expect(savedConfig.search_strategy).toBe('hybrid'))
     await user.click(screen.getByRole('button', {name:'Consultas'}))
     await user.type(screen.getByLabelText('Sua pergunta'), 'Quando fecha?')
     await user.click(screen.getByRole('button', {name:/Gerar resposta/}))
@@ -78,4 +81,21 @@ describe('interface administrativa', () => {
     await user.click(within(result).getByRole('button', {name:'Registrar revisão'}))
     await waitFor(() => expect(screen.getByText(/Revisão: correct/)).toBeTruthy())
   })
+  it('compara execuções e alerta quando as perguntas são diferentes', async () => {
+    const q = {id:'q1', question:'Quando fecha?', expected_facts:[], reference_sources:['horario.md'], unanswerable:false}
+    const result = {question:q, sources:[], retrieval:{matched_sources:[], reference_count:1, source_recall:0}, answer:'Resposta', retrieval_error:null, generation_error:null, reviews:[]}
+    const summary = {questions_total:1, questions_processed:1, mean_source_recall:0, source_recall_questions:1, retrieval_errors:0, generation_errors:0}
+    runs = [
+      {id:'r1', started_at:'2026-12-02T12:00:00Z', status:'completed', settings:config, summary, results:[result]},
+      {id:'r2', started_at:'2026-12-02T13:00:00Z', status:'completed', settings:{...config, search_strategy:'hybrid'}, summary, results:[{...result, question:{...q, question:'Outra pergunta?'}}]},
+    ]
+    const user = userEvent.setup(); render(<App />)
+    await user.click(screen.getByRole('button', {name:'Avaliação'}))
+    await user.selectOptions(await screen.findByLabelText('Primeira execução'), 'r1')
+    await user.selectOptions(screen.getByLabelText('Segunda execução'), 'r2')
+    expect(screen.getByText(/perguntas diferentes ou execução incompleta/)).toBeTruthy()
+    expect(screen.getByText(/Primeira ·/)).toBeTruthy()
+    expect(screen.getByText(/Segunda ·/)).toBeTruthy()
+  })
+
 })

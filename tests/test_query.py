@@ -130,3 +130,41 @@ def test_empty_index_and_model_errors(tmp_path, monkeypatch):
         result = client.post('/retrieve', json={'question': 'Algo?'})
         assert result.status_code == 502
         assert 'secreto' not in result.text
+
+
+def test_hybrid_combines_semantic_and_keyword_rankings(tmp_path, monkeypatch):
+    """A busca por palavras encontra uma fonte ausente do topo semântico sem reindexação."""
+    from haystack import Document
+    from ragnar.query import fuse_rankings, keyword_rank
+
+    first = Document(id='a', content='Biblioteca fecha às dezoito horas')
+    second = Document(id='b', content='Protocolo ZX900 em manutenção')
+    assert [d.id for d in keyword_rank([first, second], 'protocolo zx900')] == ['b']
+    assert keyword_rank([first, second], '!!!') == []
+    assert {d.id for d, _ in fuse_rankings([first], [second], 2)} == {'a', 'b'}
+
+    monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
+    monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
+    monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', DocumentEmbedder)
+    monkeypatch.setattr('ragnar.query.OllamaTextEmbedder', TextEmbedder)
+    folder = tmp_path / 'docs'
+    folder.mkdir()
+    (folder / 'a.txt').write_text('Biblioteca fecha às dezoito horas', encoding='utf-8')
+    (folder / 'b.txt').write_text('Protocolo ZX900 em manutenção', encoding='utf-8')
+    with TestClient(app) as client:
+        config = client.get('/config').json()
+        config.update(documents_path=str(folder), embedding_model='fake', top_k=2)
+        client.put('/config', json=config)
+        client.post('/index')
+        wait_index(client)
+        active = client.get('/index').json()['active_index']
+        config['search_strategy'] = 'hybrid'
+        assert client.put('/config', json=config).status_code == 200
+        state = client.get('/index').json()
+        assert not state['reindex_required'] and state['active_index'] == active
+        response = client.post('/retrieve', json={'question': 'protocolo ZX900'})
+        assert response.status_code == 200, response.text
+        sources = response.json()['sources']
+        assert {source['source'] for source in sources} == {'a.txt', 'b.txt'}
+        assert sources[0]['source'] == 'b.txt'
+        assert all(source['score'] > 0 for source in sources)

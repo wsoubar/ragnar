@@ -21,7 +21,7 @@ class Settings(BaseModel):
     embedding_model: str = ""
     chunk_size: int = Field(default=500, ge=1)
     chunk_overlap: int = Field(default=50, ge=0)
-    search_strategy: Literal["semantic"] = "semantic"
+    search_strategy: Literal["semantic", "hybrid"] = "semantic"
     top_k: int = Field(default=5, ge=1, le=100)
     generation_instructions: str = "Responda com base nos documentos e informe quando não houver evidência suficiente."
 

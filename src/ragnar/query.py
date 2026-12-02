@@ -1,6 +1,9 @@
 """Recuperação semântica e geração de respostas com contexto."""
 
 import json
+import math
+import re
+from collections import Counter
 
 import chromadb
 from haystack.dataclasses import ChatMessage
@@ -20,6 +23,38 @@ class QueryConflict(Exception):
 class QueryUnavailable(Exception):
     """Indica falha ao acessar o índice ou os serviços usados na consulta."""
     pass
+
+
+def keyword_rank(documents, question):
+    """Ordena trechos por BM25, considerando apenas termos presentes na pergunta."""
+    terms = set(re.findall(r'\w+', question.casefold()))
+    if not terms or not documents:
+        return []
+    tokens = [re.findall(r'\w+', (doc.content or '').casefold()) for doc in documents]
+    average_length = sum(map(len, tokens)) / len(tokens)
+    frequencies = Counter(term for words in tokens for term in set(words) & terms)
+    ranked = []
+    for doc, words in zip(documents, tokens):
+        counts = Counter(words)
+        score = 0.0
+        for term in terms & counts.keys():
+            idf = math.log(1 + (len(documents) - frequencies[term] + 0.5) / (frequencies[term] + 0.5))
+            length_factor = 1 - 0.75 + 0.75 * len(words) / average_length
+            score += idf * counts[term] * 2.2 / (counts[term] + 1.2 * length_factor)
+        if score:
+            ranked.append((score, doc))
+    return [doc for _, doc in sorted(ranked, key=lambda item: (-item[0], item[1].id))]
+
+
+def fuse_rankings(semantic, lexical, limit):
+    """Combina posições por Reciprocal Rank Fusion, sem misturar escalas de pontuação."""
+    scores = {}
+    documents = {}
+    for ranking in (semantic, lexical):
+        for position, doc in enumerate(ranking, 1):
+            documents[doc.id] = doc
+            scores[doc.id] = scores.get(doc.id, 0.0) + 1 / (60 + position)
+    return [(documents[key], scores[key]) for key in sorted(scores, key=lambda key: (-scores[key], key))[:limit]]
 
 
 def retrieve(index, question):
@@ -42,12 +77,19 @@ def retrieve(index, question):
         vector = OllamaTextEmbedder(model=settings.embedding_model, url=str(settings.ollama_url)).run(text=question)['embedding']
         if not vector:
             raise ValueError('O modelo não retornou embedding para a pergunta.')
-        documents = ChromaEmbeddingRetriever(document_store=store, top_k=settings.top_k).run(query_embedding=vector)['documents']
+        candidate_count = min(settings.top_k * 3, manifest['chunks']) if settings.search_strategy == 'hybrid' else settings.top_k
+        documents = ChromaEmbeddingRetriever(document_store=store, top_k=candidate_count).run(query_embedding=vector)['documents']
+        if settings.search_strategy == 'hybrid':
+            # Usa somente a coleção ativa, preservando os mesmos trechos da busca semântica.
+            lexical = keyword_rank(store.filter_documents(), question)[:candidate_count]
+            ranked = fuse_rankings(documents, lexical, settings.top_k)
+        else:
+            ranked = [(doc, doc.score) for doc in documents]
         return settings, [
             {'id': i, 'content': doc.content, 'source': doc.meta['source'],
              'start_line': doc.meta['start_line'], 'start_char': doc.meta['start_char'],
-             'end_char': doc.meta['end_char'], 'score': doc.score}
-            for i, doc in enumerate(documents, 1)
+             'end_char': doc.meta['end_char'], 'score': score}
+            for i, (doc, score) in enumerate(ranked, 1)
         ]
     except Exception as exc:
         raise QueryUnavailable('Não foi possível recuperar os trechos. Verifique o índice e o Ollama.') from exc

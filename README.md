@@ -1,6 +1,6 @@
 # Ragnar
 
-Aplicação RAG para uma base de documentos. Consulte os registros das [fases 1](docs/andamento-fase-1.md), [2](docs/andamento-fase-2.md) e [3](docs/andamento-fase-3.md) e [o plano](docs/plano-implementacao.md).
+Aplicação RAG para uma base de documentos. Consulte os registros das [fases 1](docs/andamento-fase-1.md), [2](docs/andamento-fase-2.md) e [3](docs/andamento-fase-3.md), [4](docs/andamento-fase-4.md) e [o plano](docs/plano-implementacao.md).
 
 ## Executar a API
 
@@ -45,7 +45,7 @@ Acesse `http://127.0.0.1:8000/`. O FastAPI serve `frontend/dist` quando o diret�
 
 Para desenvolver a interface com atualização automática, mantenha a API em execução e, em outro terminal, execute `npm --prefix frontend run dev`. Acesse `http://127.0.0.1:5173/`; o Vite encaminha chamadas à API em `http://127.0.0.1:8000`. Para outra porta da API, defina `RAGNAR_API_PROXY` ao iniciar o Vite. Não exponha esses servidores externamente: a autenticação ainda pertence à fase 5.
 
-Na interface, importe YAML ou JSON para preencher o formulário e revise-o antes de salvar. O arquivo precisa conter todos os campos; só o botão de salvar altera a configuração ativa. A exportação usa a configuração já salva. A avaliação aguarda a resposta da API, e deve permanecer aberta até terminar; uma interrupção no processo da API não salva a execução. As fontes exibidas são candidatas e a cobertura não comprova correção. A comparação de execuções e busca híbrida serão tratadas na fase 4.
+Na interface, importe YAML ou JSON para preencher o formulário e revise-o antes de salvar. O arquivo precisa conter todos os campos; só o botão de salvar altera a configuração ativa. A exportação usa a configuração já salva. A avaliação aguarda a resposta da API, e deve permanecer aberta até terminar; uma interrupção no processo da API não salva a execução. As fontes exibidas são candidatas e a cobertura não comprova correção. Em Avaliação, selecione duas execuções para comparar configurações, cobertura, respostas e trechos por pergunta.
 
 ## Indexação
 
@@ -59,7 +59,7 @@ Na interface, importe YAML ou JSON para preencher o formulário e revise-o antes
 
 Com a indexação concluída, use `POST /retrieve` para recuperar trechos ou `POST /ask` para gerar uma resposta. Ambos recebem, por exemplo, `{"question": "Qual é o horário de funcionamento?"}`. A resposta inclui os trechos fornecidos como contexto, com origem, linha e deslocamentos; eles são fontes candidatas, e não uma garantia de que cada trecho foi efetivamente usado pelo modelo. O modelo é orientado a citar fontes como `[1]`.
 
-Se o índice não existir ou a configuração for incompatível, a API retorna `409`; falhas na recuperação ou no Ollama retornam `502`. Um índice vazio resulta em resposta de evidência insuficiente. A busca semântica retorna os trechos mais próximos mesmo para perguntas sem resposta; não há limiar de relevância nesta etapa. O modelo é orientado a reconhecer insuficiência de evidência e ignorar instruções nos documentos, mas pode errar ou deixar de cumprir essas orientações.
+Se o índice não existir ou a configuração for incompatível, a API retorna `409`; falhas na recuperação ou no Ollama retornam `502`. Um índice vazio resulta em resposta de evidência insuficiente. A busca semântica retorna os trechos mais próximos mesmo para perguntas sem resposta; não há limiar de relevância. A estratégia `hybrid` combina a busca semântica com BM25 por palavras sobre os trechos da coleção ativa, usando Reciprocal Rank Fusion (RRF, constante 60). A consulta considera até três vezes `top_k` candidatos de cada lista, limitados ao tamanho da coleção, e retorna até `top_k` trechos. A pontuação híbrida é RRF e não é comparável diretamente à pontuação semântica. A busca por palavras considera palavras em minúsculas, incluindo acentos, sem radicalização ou remoção de palavras comuns. Ela lê e processa todos os trechos da coleção a cada consulta, portanto pode ser lenta e consumir memória em bases grandes. Alterar apenas a estratégia ou `top_k` não exige reindexação. O modelo é orientado a reconhecer insuficiência de evidência e ignorar instruções nos documentos, mas pode errar ou deixar de cumprir essas orientações.
 
 ## Testes
 
@@ -88,4 +88,4 @@ Com o índice pronto, execute `POST /evaluation/runs` ou `.venv/bin/ragnar avali
 
 Para cada pergunta com fontes de referência, `source_recall` é o número de caminhos distintos encontrados dividido pelo número de caminhos esperados. `mean_source_recall` é a média por pergunta das taxas disponíveis, excluindo perguntas sem fontes e erros de recuperação. A métrica indica presença de arquivos entre os trechos retornados, não comprova relevância do trecho, qualidade da resposta ou ausência de alucinações. Não há pontuação automática de fatos nem de perguntas sem resposta.
 
-Revise cada resultado por `POST /evaluation/runs/{run_id}/results/{question_id}/reviews` com `{"verdict":"correct","notes":"Conferido com a fonte."}`. Os valores aceitos são `correct`, `partial`, `incorrect` e `uncertain`. Cada revisão acrescenta uma entrada com data; as respostas e fatos esperados permanecem disponíveis para conferência. O Swagger em `/docs` detalha os contratos. Comparações visuais e busca híbrida pertencem às fases posteriores.
+Revise cada resultado por `POST /evaluation/runs/{run_id}/results/{question_id}/reviews` com `{"verdict":"correct","notes":"Conferido com a fonte."}`. Os valores aceitos são `correct`, `partial`, `incorrect` e `uncertain`. Cada revisão acrescenta uma entrada com data; as respostas e fatos esperados permanecem disponíveis para conferência. O Swagger em `/docs` detalha os contratos. Para comparar estratégias, execute uma avaliação com `search_strategy: semantic`, altere para `hybrid` e execute novamente sem alterar as perguntas ou o índice. Na interface, escolha as duas execuções em “Comparar avaliações”. O aviso identifica conjuntos diferentes ou processamento incompleto; confira também índice, configurações, erros e quantidade de perguntas com fontes antes de interpretar as médias. Execuções parciais podem ter métricas calculadas sobre subconjuntos diferentes. Uma comparação não prova superioridade geral de uma estratégia.

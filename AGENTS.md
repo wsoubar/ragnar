@@ -39,3 +39,4 @@
 - Instalação: `.venv/bin/python -m pip install -e '.[dev]'` após criar o ambiente virtual.
 - Testes: `.venv/bin/python -m pytest -q`.
 - API local: `.venv/bin/uvicorn ragnar.api:app --host 127.0.0.1 --port 8000`.
+- CLI: `.venv/bin/ragnar --help`, com a API em execução para os comandos operacionais.

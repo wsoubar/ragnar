@@ -1,0 +1,132 @@
+import time
+from dataclasses import replace
+
+from fastapi.testclient import TestClient
+from haystack_integrations.document_stores.chroma import ChromaDocumentStore
+
+from ragnar.api import app
+
+
+class FakeEmbedder:
+    def __init__(self, **kwargs):
+        pass
+
+    def run(self, documents):
+        return {'documents': [replace(doc, embedding=[float(len(doc.content)), 1.0, 2.0]) for doc in documents]}
+
+
+def wait(client):
+    for _ in range(200):
+        state = client.get('/index').json()
+        if state['status'] != 'running':
+            return state
+        time.sleep(.05)
+    raise AssertionError('Indexação não terminou')
+
+
+def test_index_lifecycle(tmp_path, monkeypatch):
+    monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
+    monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
+    monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', FakeEmbedder)
+    folder = tmp_path / 'docs'
+    folder.mkdir()
+    (folder / 'a.txt').write_text('primeira linha\nsegunda linha', encoding='utf-8')
+    (folder / 'b.md').write_text('documento b', encoding='utf-8')
+    (folder / 'ignored.md').write_text('ignorar', encoding='utf-8')
+    with TestClient(app) as client:
+        assert client.post('/index').status_code == 422
+        config = client.get('/config').json()
+        config.update(documents_path=str(folder), embedding_model='fake', exclusions=['ignored.md'], chunk_size=15, chunk_overlap=3)
+        assert client.put('/config', json=config).status_code == 200
+        assert client.post('/index').status_code == 202
+        first = wait(client)
+        assert first['status'] == 'succeeded', first
+        assert first['result']['new'] == ['a.txt', 'b.md']
+        assert not first['reindex_required']
+        store = ChromaDocumentStore(collection_name=first['active_index'], persist_path=str(tmp_path / 'index' / 'chroma'))
+        docs = store.filter_documents()
+        assert {doc.meta['source'] for doc in docs} == {'a.txt', 'b.md'}
+        assert any(doc.meta['start_line'] == 2 for doc in docs)
+        (folder / 'a.txt').write_text('alterado', encoding='utf-8')
+        (folder / 'b.md').unlink()
+        (folder / 'c.txt').write_text('novo', encoding='utf-8')
+        client.post('/index')
+        second = wait(client)
+        assert second['status'] == 'succeeded', second
+        assert second['result'] == {'new': ['c.txt'], 'changed': ['a.txt'], 'removed': ['b.md']}
+        assert first['active_index'] != second['active_index']
+        config['embedding_model'] = 'outro'
+        client.put('/config', json=config)
+        assert client.get('/index').json()['reindex_required']
+        config['documents_path'] = str(folder / 'inexistente')
+        client.put('/config', json=config)
+        client.post('/index')
+        failed = wait(client)
+        assert failed['status'] == 'failed'
+        assert failed['active_index'] == second['active_index']
+
+
+def test_empty_folder_is_valid(tmp_path, monkeypatch):
+    monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
+    monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
+    with TestClient(app) as client:
+        config = client.get('/config').json()
+        config.update(documents_path=str(tmp_path), embedding_model='fake')
+        client.put('/config', json=config)
+        client.post('/index')
+        assert wait(client)['status'] == 'succeeded'
+
+
+def test_embedding_failure_preserves_active_index(tmp_path, monkeypatch):
+    monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
+    monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
+    monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', FakeEmbedder)
+    folder = tmp_path / 'docs'
+    folder.mkdir()
+    (folder / 'one.txt').write_text('conteúdo', encoding='utf-8')
+    with TestClient(app) as client:
+        config = client.get('/config').json()
+        config.update(documents_path=str(folder), embedding_model='fake')
+        client.put('/config', json=config)
+        client.post('/index')
+        old = wait(client)
+        assert old['status'] == 'succeeded'
+        class BrokenEmbedder(FakeEmbedder):
+            def run(self, documents):
+                raise RuntimeError('falha simulada')
+        monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', BrokenEmbedder)
+        client.post('/index')
+        failed = wait(client)
+        assert failed['status'] == 'failed'
+        assert 'falha simulada' in failed['error']
+        assert failed['active_index'] == old['active_index']
+
+
+def test_concurrent_request_and_configuration_are_rejected(tmp_path, monkeypatch):
+    from threading import Event
+
+    entered, release = Event(), Event()
+    class BlockingEmbedder(FakeEmbedder):
+        def run(self, documents):
+            entered.set()
+            assert release.wait(5)
+            return super().run(documents)
+
+    monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
+    monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
+    monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', BlockingEmbedder)
+    folder = tmp_path / 'docs'
+    folder.mkdir()
+    (folder / 'a.txt').write_text('teste', encoding='utf-8')
+    with TestClient(app) as client:
+        config = client.get('/config').json()
+        config.update(documents_path=str(folder), embedding_model='fake')
+        client.put('/config', json=config)
+        client.post('/index')
+        try:
+            assert entered.wait(5)
+            assert client.post('/index').status_code == 409
+            assert client.put('/config', json=config).status_code == 409
+        finally:
+            release.set()
+        assert wait(client)['status'] == 'succeeded'

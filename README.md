@@ -1,6 +1,6 @@
 # Ragnar
 
-Aplicação RAG para uma base de documentos. A fase 1 está em andamento; consulte [o registro de execução](docs/andamento-fase-1.md) e [o plano](docs/plano-implementacao.md).
+Aplicação RAG para uma base de documentos. Consulte [o registro de execução](docs/andamento-fase-1.md) e [o plano](docs/plano-implementacao.md).
 
 ## Executar a API
 
@@ -14,10 +14,39 @@ python3 -m venv .venv
 
 A documentação interativa fica em `http://127.0.0.1:8000/docs`. A API oferece `GET /health`, `GET /config` e `PUT /config`; o `PUT` recebe o objeto completo de configuração. O YAML é criado em `data/config.yaml` na primeira inicialização. Para mudar o local, defina `RAGNAR_CONFIG` antes de iniciar a API.
 
-Os modelos de geração e embeddings começam sem seleção e serão necessários para os fluxos RAG futuros. Ainda não há indexação, consultas ou CLI. A API não tem autenticação nesta etapa: mantenha-a acessível apenas localmente.
+Os modelos de geração e embeddings começam sem seleção. Configure `documents_path` e `embedding_model` pelo `PUT /config` antes de indexar; para gerar respostas, configure também `generation_model`. A API não tem autenticação nesta etapa: mantenha-a acessível apenas localmente e use um único processo da aplicação.
+
+## CLI
+
+Com a API em execução, use os comandos abaixo. As respostas são exibidas em JSON; `indexar` inicia a tarefa e `estado` mostra seu progresso.
+
+```bash
+.venv/bin/ragnar configuracao
+.venv/bin/ragnar estado
+.venv/bin/ragnar indexar
+.venv/bin/ragnar perguntar 'Qual é o horário de funcionamento?'
+```
+
+A CLI usa `http://127.0.0.1:8000` por padrão; defina `RAGNAR_API_URL` para outro endereço. A configuração pode ser alterada pela API ou pelo Swagger, usando o objeto completo retornado por `GET /config`.
+
+## Indexação
+
+- `POST /index` inicia a indexação em segundo plano; `GET /index` informa estado, progresso em trechos, erros, arquivos novos, alterados e removidos e se a configuração exige reindexação.
+- Arquivos `.txt` e `.md` UTF-8 são processados recursivamente. Exclusões aceitam padrões glob correspondentes ao caminho relativo ou nome. Links simbólicos são ignorados. Tamanho e sobreposição dos trechos são medidos em caracteres; a origem, linha inicial e deslocamentos ficam nos metadados.
+- O índice fica em `data/index`, ou no caminho definido por `RAGNAR_INDEX`. A pasta de documentos deve existir e o modelo de embeddings deve estar instalado no Ollama configurado.
+- Cada execução reconstrói todos os embeddings em uma nova coleção; o índice anterior permanece ativo se ocorrer erro. Coleções anteriores são preservadas e consomem espaço. A detecção de incompatibilidade usa a configuração, não detecta alterações no conteúdo de um modelo mantido sob o mesmo nome; nesse caso, reindexe manualmente.
+- A tarefa roda no processo da API. Se ele for interrompido, execute a indexação novamente. O controle de concorrência é local ao processo; não inicie múltiplos workers ou instâncias sobre os mesmos arquivos.
+
+## Consultas
+
+Com a indexação concluída, use `POST /retrieve` para recuperar trechos ou `POST /ask` para gerar uma resposta. Ambos recebem, por exemplo, `{"question": "Qual é o horário de funcionamento?"}`. A resposta inclui os trechos fornecidos como contexto, com origem, linha e deslocamentos; eles são fontes candidatas, e não uma garantia de que cada trecho foi efetivamente usado pelo modelo. O modelo é orientado a citar fontes como `[1]`.
+
+Se o índice não existir ou a configuração for incompatível, a API retorna `409`; falhas na recuperação ou no Ollama retornam `502`. Um índice vazio resulta em resposta de evidência insuficiente. A busca semântica retorna os trechos mais próximos mesmo para perguntas sem resposta; não há limiar de relevância nesta etapa. O modelo é orientado a reconhecer insuficiência de evidência e ignorar instruções nos documentos, mas pode errar ou deixar de cumprir essas orientações.
 
 ## Testes
 
 ```bash
 .venv/bin/python -m pytest -q
 ```
+
+As licenças declaradas no ambiente testado constam no [inventário de dependências](docs/licencas-dependencias.md); ele deve ser revisado para cada distribuição.

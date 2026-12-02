@@ -4,15 +4,19 @@ import os
 from pathlib import Path
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request, status
+from pydantic import BaseModel, ConfigDict, Field
 
 from ragnar.config import Settings, SettingsStore
+from ragnar.indexing import IndexManager
+from ragnar.query import QueryConflict, QueryUnavailable, answer, retrieve
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.store = SettingsStore(Path(os.environ.get("RAGNAR_CONFIG", "data/config.yaml")))
     app.state.store.read()
+    app.state.index = IndexManager(Path(os.environ.get("RAGNAR_INDEX", "data/index")), app.state.store)
     yield
 
 
@@ -31,5 +35,51 @@ def get_config(request: Request):
 
 @app.put("/config", response_model=Settings)
 def put_config(settings: Settings, request: Request):
-    request.app.state.store.write(settings)
+    try:
+        request.app.state.index.update_config(settings)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return settings
+
+
+@app.get("/index")
+def index_status(request: Request):
+    return request.app.state.index.status()
+
+
+@app.post("/index", status_code=status.HTTP_202_ACCEPTED)
+def index_start(request: Request):
+    try:
+        request.app.state.index.start()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"message": "Indexação iniciada. Consulte GET /index para acompanhar."}
+
+
+class Question(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=10000)
+
+
+@app.post("/retrieve")
+def retrieve_documents(body: Question, request: Request):
+    try:
+        _, sources = retrieve(request.app.state.index, body.question)
+        return {"sources": sources}
+    except QueryConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except QueryUnavailable as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/ask")
+def ask_question(body: Question, request: Request):
+    try:
+        settings, sources = retrieve(request.app.state.index, body.question)
+        return {"answer": answer(settings, body.question, sources), "sources": sources}
+    except QueryConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except QueryUnavailable as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc

@@ -23,13 +23,36 @@ Atualizado em 02/12/2026. Este arquivo registra o estado da execução para reto
 - A configuração não exige modelos escolhidos nesta etapa. Ainda não há índice a comparar: indicação de reindexação e proteção contra vetores incompatíveis devem ser implementadas na etapa 1.3.
 - Não há autenticação nesta etapa; executar a API apenas localmente. O YAML não é um armazenamento de segredos. Licenças transitivas e licenças de modelos sugeridos ainda precisam ser verificadas e registradas.
 
+## Etapa 1.3 — indexação e reindexação
+
+**Concluída em 02/12/2026.** A API inicia indexação em segundo plano com `POST /index` e informa progresso, erros, diferenças e necessidade de reindexação com `GET /index`. TXT e Markdown UTF-8 são divididos em trechos com origem e localização; exclusões e links simbólicos são tratados conforme o README. Mudanças na configuração relevante são sinalizadas.
+
+- Cada execução constrói uma nova coleção Chroma e somente a ativa após o sucesso. Arquivos novos, alterados e removidos são identificados por hash, mas todos os trechos são reprocessados. Coleções antigas permanecem no disco; não há limpeza automática.
+- A configuração é bloqueada durante a indexação, assim como uma segunda execução concorrente no mesmo processo. Use somente um processo: não há trava entre processos. Interrupções exigem nova execução. Uma mudança de modelo sob o mesmo nome não é detectada automaticamente.
+- Testes automatizados: seis testes passaram, com Chroma real e embeddings simulados, incluindo persistência, diferenças, exclusões, configuração incompatível, pasta vazia, falha de embeddings e concorrência. Uma dependência emitiu aviso de depreciação do Python.
+- Integração real: com o Ollama local e `embeddinggemma:latest` já instalado, um documento temporário foi dividido em três trechos, processado e persistido no Chroma; fontes foram verificadas. A licença do modelo não foi avaliada e ele não é uma recomendação do projeto.
+- Persistem as pendências de registrar as licenças de dependências e modelos sugeridos. Recuperação e geração de respostas pertencem à etapa 1.4.
+
+## Etapa 1.4 — recuperação e perguntas com fontes
+
+**Concluída em 02/12/2026.** `POST /retrieve` retorna trechos com fonte e localização; `POST /ask` gera resposta usando esses trechos como contexto. Consultas recusam índice ausente ou incompatível. Um índice vazio recebe resposta de evidência insuficiente sem acionar o gerador. Erros dos serviços são apresentados sem detalhes internos.
+
+- Testes automatizados com Chroma real e modelos simulados cobrem recuperação, resposta, validação, incompatibilidade, índice vazio e falhas de embeddings e geração.
+- Integração real com documentos temporários, `embeddinggemma:latest` e `qwen2.5-coder:1.5b`: a resposta sobre horário foi correta e a pergunta sobre telefone ausente recebeu indicação de falta de evidência. A resposta correta não incluiu a citação numérica solicitada, embora a API tenha retornado o trecho de contexto. O modelo não garante citar fontes nem rejeitar instruções maliciosas; as fontes retornadas são as fornecidas ao modelo, não prova de uso efetivo. Os modelos usados para teste não foram recomendados e suas licenças não foram avaliadas.
+- A busca ainda não tem limiar de relevância e pode retornar trechos para perguntas sem resposta. A avaliação sistemática pertence à fase 2.
+
+## Etapas 1.5 e 1.6 — CLI e validação integrada
+
+**Concluídas em 02/12/2026.** A CLI Typer consome a API para consultar estado e configuração, iniciar indexação e fazer perguntas. A URL da API é configurável por `RAGNAR_API_URL`. O README apresenta os comandos e as limitações de operação.
+
+- Dez testes automatizados passaram, incluindo chamadas da CLI e tratamento de erros; `pip check` não encontrou conflitos. Permanece um aviso de depreciação do Chroma no Python 3.14.
+- Teste integrado real com API HTTP local, CLI, Chroma e Ollama: configuração pela API, indexação e estado pela CLI, e pergunta respondida pela CLI com a fonte correta. Foram usados documentos temporários e modelos já instalados `embeddinggemma:latest` e `qwen2.5-coder:1.5b`; eles não são recomendações e suas licenças ainda não foram verificadas.
+- As licenças declaradas nos metadados do ambiente de desenvolvimento foram registradas em `docs/licencas-dependencias.md`. O inventário não substitui revisão de licenças e deve ser atualizado para a distribuição final. O modelo pode omitir citações e não há garantia contra instruções maliciosas em documentos ou respostas incorretas.
+
 ## Próxima etapa
 
-**1.3 — indexação e reindexação:** implementar leitura de TXT/Markdown, exclusões, divisão, embeddings, persistência e detecção de mudanças, com proteção contra índices incompatíveis e validação real quando o Ollama estiver disponível.
+**Fase 2 — avaliação:** iniciar somente quando solicitado, conforme `docs/plano-implementacao.md`.
 
 ## Pendências gerais da fase 1
 
-- 1.3 Indexação e reindexação.
-- 1.4 Recuperação e perguntas com fontes.
-- 1.5 CLI mínima.
-- 1.6 Validação integrada, documentação e revisão.
+As funcionalidades previstas para a fase 1 foram implementadas. As limitações registradas acima e no README permanecem; fases 2 a 5 não foram executadas.

@@ -54,5 +54,17 @@ def perguntar(pergunta: str = typer.Argument(help='Pergunta para a base de docum
     request('POST', '/ask', {'question': pergunta})
 
 
+@app.command('avaliar')
+def avaliar():
+    """Executa a avaliação cadastrada na API."""
+    request('POST', '/evaluation/runs')
+
+
+@app.command('avaliacoes')
+def avaliacoes():
+    """Lista as avaliações registradas."""
+    request('GET', '/evaluation/runs')
+
+
 if __name__ == '__main__':
     app()

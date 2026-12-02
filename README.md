@@ -50,3 +50,21 @@ Se o índice não existir ou a configuração for incompatível, a API retorna `
 ```
 
 As licenças declaradas no ambiente testado constam no [inventário de dependências](docs/licencas-dependencias.md); ele deve ser revisado para cada distribuição.
+
+## Avaliação
+
+A API mantém perguntas e histórico em SQLite, em `data/evaluation.sqlite3` ou no caminho definido por `RAGNAR_EVALUATION`. Preserve esse arquivo em backup e em volume persistente; ele contém perguntas, trechos de documentos e respostas. A API deve continuar em um único processo; execute apenas avaliações compatíveis com a configuração e o índice ativos.
+
+Cadastre perguntas em `POST /evaluation/questions`, consulte em `GET /evaluation/questions`, substitua com `PUT /evaluation/questions/{id}` e exclua com `DELETE /evaluation/questions/{id}`. Exemplo de corpo:
+
+```json
+{"question":"Quando fecha?","expected_facts":["Fecha às 18h"],"reference_sources":["horario.md"],"unanswerable":false}
+```
+
+Fontes são caminhos relativos à pasta de documentos e devem corresponder exatamente aos metadados retornados na recuperação. Para uma pergunta sem resposta, use `{"question":"Qual é o telefone?","unanswerable":true}` sem fatos ou fontes. Uma pergunta respondível precisa de pelo menos um fato ou fonte.
+
+Com o índice pronto, execute `POST /evaluation/runs` ou `.venv/bin/ragnar avaliar`. A execução é síncrona e pode demorar; a CLI aguarda até 180 segundos. Consulte o histórico em `GET /evaluation/runs`, `GET /evaluation/runs/{id}` ou `.venv/bin/ragnar avaliacoes`. O resultado inclui cópias das perguntas, configuração e manifesto do índice, trechos recuperados, respostas e eventuais erros. Uma falha em uma pergunta é registrada como resultado parcial; interrupção do processo antes do término não salva a execução. Alterações de índice ou configuração detectadas durante a execução interrompem o processamento e marcam o resultado como parcial.
+
+Para cada pergunta com fontes de referência, `source_recall` é o número de caminhos distintos encontrados dividido pelo número de caminhos esperados. `mean_source_recall` é a média por pergunta das taxas disponíveis, excluindo perguntas sem fontes e erros de recuperação. A métrica indica presença de arquivos entre os trechos retornados, não comprova relevância do trecho, qualidade da resposta ou ausência de alucinações. Não há pontuação automática de fatos nem de perguntas sem resposta.
+
+Revise cada resultado por `POST /evaluation/runs/{run_id}/results/{question_id}/reviews` com `{"verdict":"correct","notes":"Conferido com a fonte."}`. Os valores aceitos são `correct`, `partial`, `incorrect` e `uncertain`. Cada revisão acrescenta uma entrada com data; as respostas e fatos esperados permanecem disponíveis para conferência. O Swagger em `/docs` detalha os contratos. Comparações visuais e busca híbrida pertencem às fases posteriores.

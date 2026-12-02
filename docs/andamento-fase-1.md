@@ -51,8 +51,8 @@ Atualizado em 02/12/2026. Este arquivo registra o estado da execução para reto
 
 ## Próxima etapa
 
-**Fase 2 — avaliação:** iniciar somente quando solicitado, conforme `docs/plano-implementacao.md`.
+**Fase 2 — avaliação:** executada posteriormente; consulte `docs/andamento-fase-2.md`.
 
 ## Pendências gerais da fase 1
 
-As funcionalidades previstas para a fase 1 foram implementadas. As limitações registradas acima e no README permanecem; fases 2 a 5 não foram executadas.
+As funcionalidades previstas para a fase 1 foram implementadas. As limitações registradas acima e no README permanecem; o andamento posterior consta no registro da fase correspondente.

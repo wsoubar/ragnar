@@ -14,6 +14,12 @@ from haystack import Document
 from haystack_integrations.components.embedders.ollama import OllamaDocumentEmbedder
 from haystack_integrations.document_stores.chroma import ChromaDocumentStore
 
+from ragnar.office import excel_sections, word_sections
+
+
+OFFICE_READERS = {'.docx': word_sections, '.xlsx': excel_sections}
+SUPPORTED_SUFFIXES = {'.txt', '.md', '.pdf', *OFFICE_READERS}
+
 
 def signature(settings):
     """Reúne as opções que determinam a compatibilidade de um índice."""
@@ -48,11 +54,22 @@ def _pdf_pages(raw, path):
     except subprocess.CalledProcessError as exc:
         raise ValueError(f"Não foi possível ler o PDF {path}. Verifique se está íntegro e sem senha.") from exc
     pages = result.stdout.decode('utf-8').removesuffix('\f').split('\f')
-    return list(enumerate(pages, 1))
+    return [({"page": page}, content) for page, content in enumerate(pages, 1)]
+
+
+def _sections(raw, suffix, path):
+    if suffix == '.pdf':
+        return _pdf_pages(raw, path)
+    if suffix in OFFICE_READERS:
+        try:
+            return list(OFFICE_READERS[suffix](raw))
+        except Exception as exc:
+            raise ValueError(f"Não foi possível ler {path}. Verifique se o arquivo está íntegro e sem senha.") from exc
+    return [({}, raw.decode('utf-8'))]
 
 
 def scan(settings):
-    """Lê arquivos TXT, Markdown e PDF permitidos e calcula seus hashes."""
+    """Lê os formatos suportados e calcula seus hashes."""
     root = Path(settings.documents_path).resolve()
     if not root.is_dir():
         raise ValueError(f"Pasta de documentos não encontrada: {root}")
@@ -68,10 +85,10 @@ def scan(settings):
             file = base / name
             relative = file.relative_to(root).as_posix()
             suffix = file.suffix.lower()
-            if file.is_symlink() or suffix not in {'.txt', '.md', '.pdf'} or _excluded(relative, settings.exclusions):
+            if file.is_symlink() or suffix not in SUPPORTED_SUFFIXES or _excluded(relative, settings.exclusions):
                 continue
             raw = file.read_bytes()
-            sections = _pdf_pages(raw, relative) if suffix == '.pdf' else [(None, raw.decode('utf-8'))]
+            sections = _sections(raw, suffix, relative)
             result[relative] = (hashlib.sha256(raw).hexdigest(), sections)
     return result
 
@@ -82,16 +99,14 @@ def chunks(files, settings):
     # Cada novo trecho reutiliza o final do anterior para preservar contexto.
     step = settings.chunk_size - settings.chunk_overlap
     for path, (_, sections) in files.items():
-        for page, content in sections:
+        for location, content in sections:
             for start in range(0, len(content), step):
                 text = content[start:start + settings.chunk_size]
                 if not text.strip():
                     continue
-                meta = {"source": path, "start_char": start, "end_char": start + len(text)}
-                if page is None:
+                meta = {"source": path, "start_char": start, "end_char": start + len(text), **location}
+                if not location:
                     meta["start_line"] = content.count('\n', 0, start) + 1
-                else:
-                    meta["page"] = page
                 docs.append(Document(content=text, meta=meta))
                 if start + settings.chunk_size >= len(content):
                     break

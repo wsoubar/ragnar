@@ -109,3 +109,13 @@ Inventário dos metadados do ambiente Python 3.14 de desenvolvimento em 02/12/20
 | websocket-client | 1.9.2 | Apache-2.0 |
 | websockets | 17.4 | BSD-3-Clause |
 | yarl | 1.25.1 | Apache-2.0 |
+
+## Leitura de Office
+
+| Pacote | Versão verificada | Licença declarada |
+| --- | --- | --- |
+| python-docx | 1.2.0 | MIT |
+| openpyxl | 3.1.5 | MIT |
+| defusedxml | 0.7.1 | PSFL |
+| lxml | 6.2.1 | BSD-3-Clause |
+| et_xmlfile | 2.0.0 | MIT |

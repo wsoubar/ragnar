@@ -62,3 +62,11 @@ As funcionalidades previstas para a fase 1 foram implementadas. As limitações 
 A indexação aceita PDFs com texto extraível pelo `pdftotext`. Os trechos respeitam os limites de cada página e as fontes retornam `page` a partir de 1. Páginas sem texto são ignoradas. Instale `poppler-utils` para execução local ou reconstrua a imagem Docker. Execute a indexação para incluir os PDFs. Os índices existentes de TXT e Markdown continuam consultáveis.
 
 Validação: 18 testes Python e 4 testes React passaram. O frontend e a imagem Docker foram construídos. Em execução local com API, Chroma e Ollama reais, a indexação e consulta de um PDF fictício retornaram as páginas 1 e 3, preservando a numeração após a página vazia. A integração com Ollama foi exercitada no host.
+
+## Extensão — Word e Excel
+
+A indexação aceita `.docx` e `.xlsx`. No Word, o corpo principal fornece parágrafos e linhas de tabelas com suas posições no documento. No Excel, a primeira linha preenchida de cada aba fornece os rótulos das colunas. Cada trecho registra a aba e o intervalo de células. Fórmulas são lidas pelo resultado salvo. Os formatos legados `.doc` e `.xls` ficam fora desta etapa.
+
+Validação: 19 testes Python, 4 testes React, build do frontend, build Docker e `pip check` passaram. Uma indexação isolada e uma busca híbrida com Chroma e Ollama reais recuperaram o parágrafo do Word e a faixa de células esperada do Excel. O teste com o Ollama foi executado localmente, no host.
+
+Para usar, atualize as dependências e reinicie a API ou reconstrua a imagem do Compose. Execute a indexação para incluir os arquivos novos no índice ativo.

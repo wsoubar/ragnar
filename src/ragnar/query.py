@@ -15,6 +15,9 @@ from haystack_integrations.document_stores.chroma import ChromaDocumentStore
 from ragnar.indexing import signature
 
 
+SOURCE_LOCATORS = ('start_line', 'page', 'paragraph', 'table', 'row', 'sheet', 'cell_range')
+
+
 class QueryConflict(Exception):
     """Indica que a configuração ou o índice impede a consulta."""
     pass
@@ -87,7 +90,7 @@ def retrieve(index, question):
             ranked = [(doc, doc.score) for doc in documents]
         return settings, [
             {'id': i, 'content': doc.content, 'source': doc.meta['source'],
-             **({'page': doc.meta['page']} if 'page' in doc.meta else {'start_line': doc.meta['start_line']}),
+             **{key: doc.meta[key] for key in SOURCE_LOCATORS if key in doc.meta},
              'start_char': doc.meta['start_char'],
              'end_char': doc.meta['end_char'], 'score': score}
             for i, (doc, score) in enumerate(ranked, 1)

@@ -221,3 +221,53 @@ def test_pdf_retrieval_preserves_page_numbers(tmp_path, monkeypatch):
             1: 'Primeira pagina', 3: 'Terceira pagina',
         }
         assert all(source['source'] == 'manual.PDF' and 'start_line' not in source for source in sources)
+
+
+def test_office_retrieval_with_locations(tmp_path, monkeypatch):
+    """Indexa arquivos Office reais e verifica o texto e a localização retornados."""
+    from docx import Document
+    from openpyxl import Workbook
+
+    monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
+    monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
+    monkeypatch.setenv('RAGNAR_EVALUATION', str(tmp_path / 'evaluation.sqlite3'))
+    monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', DocumentEmbedder)
+    monkeypatch.setattr('ragnar.query.OllamaTextEmbedder', TextEmbedder)
+    docs = tmp_path / 'docs'
+    docs.mkdir()
+
+    document = Document()
+    document.add_paragraph()
+    document.add_paragraph('O atendimento começa às 9h.')
+    table = document.add_table(rows=1, cols=2)
+    table.rows[0].cells[0].text = 'Contato'
+    table.rows[0].cells[1].text = 'Recepção'
+    document.save(docs / 'guia.DOCX')
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = 'Janeiro'
+    sheet.append([None, 'Produto', 'Quantidade', 'Fórmula'])
+    sheet.append([])
+    sheet.append([None, 'Caderno', 0, '=C3+2'])
+    workbook.create_sheet('Fevereiro')['A2'] = 'Resumo'
+    workbook.save(docs / 'estoque.xlsx')
+    workbook.close()
+
+    with TestClient(app) as client:
+        config = client.get('/config').json()
+        config.update(documents_path=str(docs), embedding_model='fake', top_k=10)
+        assert client.put('/config', json=config).status_code == 200
+        assert client.post('/index').status_code == 202
+        assert wait_index(client)['result']['new'] == ['estoque.xlsx', 'guia.DOCX']
+
+        result = client.post('/retrieve', json={'question': 'O que consta na base?'})
+        assert result.status_code == 200, result.text
+        sources = result.json()['sources']
+        paragraph = next(s for s in sources if s.get('paragraph') == 2)
+        assert paragraph['content'] == 'O atendimento começa às 9h.'
+        table_row = next(s for s in sources if s.get('table') == 1)
+        assert table_row['row'] == 1 and table_row['content'] == 'Contato | Recepção'
+        cells = next(s for s in sources if s.get('sheet') == 'Janeiro' and s['cell_range'] == 'B3:C3')
+        assert cells['content'] == 'Produto (B3): Caderno | Quantidade (C3): 0'
+        assert any(s.get('sheet') == 'Fevereiro' and s['cell_range'] == 'A2' for s in sources)

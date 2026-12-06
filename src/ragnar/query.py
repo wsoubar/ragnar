@@ -87,7 +87,8 @@ def retrieve(index, question):
             ranked = [(doc, doc.score) for doc in documents]
         return settings, [
             {'id': i, 'content': doc.content, 'source': doc.meta['source'],
-             'start_line': doc.meta['start_line'], 'start_char': doc.meta['start_char'],
+             **({'page': doc.meta['page']} if 'page' in doc.meta else {'start_line': doc.meta['start_line']}),
+             'start_char': doc.meta['start_char'],
              'end_char': doc.meta['end_char'], 'score': score}
             for i, (doc, score) in enumerate(ranked, 1)
         ]

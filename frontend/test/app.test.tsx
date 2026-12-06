@@ -21,7 +21,7 @@ beforeEach(() => {
     if (path === '/config' && method === 'GET') return response(savedConfig)
     if (path === '/config' && method === 'PUT') {savedConfig = body; return response(savedConfig)}
     if (path === '/config/parse') return response({...config, documents_path:'/importado'})
-    if (path === '/ask') return response({answer:'Fecha às 18h. [1]', sources:[{id:1, source:'horario.md', start_line:1, start_char:0, end_char:20, content:'Fecha às 18h.'}]})
+    if (path === '/ask') return response({answer:'Fecha às 18h. [1]', sources:[{id:1, source:'horario.md', start_line:1, start_char:0, end_char:20, content:'Fecha às 18h.'}, {id:2, source:'manual.pdf', page:3, start_char:0, end_char:12, content:'Dias úteis.'}]})
     if (path === '/retrieve') return response({sources:[]})
     if (path === '/evaluation/questions' && method === 'GET') return response(questions)
     if (path === '/evaluation/questions' && method === 'POST') { questions.push({id:'q1', ...body}); return response(questions[0], 201) }
@@ -65,6 +65,9 @@ describe('interface administrativa', () => {
     await user.click(screen.getByRole('button', {name:/Gerar resposta/}))
     expect(await screen.findByText('Fecha às 18h. [1]')).toBeTruthy()
     expect(screen.getByText('[1] horario.md')).toBeTruthy()
+    expect(screen.getByText(/Linha 1/)).toBeTruthy()
+    expect(screen.getByText('[2] manual.pdf')).toBeTruthy()
+    expect(screen.getByText(/Página 3/)).toBeTruthy()
   })
   it('cadastra pergunta, executa avaliação e registra revisão', async () => {
     const user = userEvent.setup(); render(<App />)

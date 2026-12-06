@@ -48,7 +48,7 @@ def wait_index(client):
         state = client.get('/index').json()
         if state['status'] != 'running':
             assert state['status'] == 'succeeded', state
-            return
+            return state
         time.sleep(.05)
     raise AssertionError('Indexação não terminou')
 
@@ -168,3 +168,56 @@ def test_hybrid_combines_semantic_and_keyword_rankings(tmp_path, monkeypatch):
         assert {source['source'] for source in sources} == {'a.txt', 'b.txt'}
         assert sources[0]['source'] == 'b.txt'
         assert all(source['score'] > 0 for source in sources)
+
+
+def test_pdf_retrieval_preserves_page_numbers(tmp_path, monkeypatch):
+    """Exercita a extração real de um PDF com uma página vazia entre dois textos."""
+    monkeypatch.setenv('RAGNAR_CONFIG', str(tmp_path / 'config.yaml'))
+    monkeypatch.setenv('RAGNAR_INDEX', str(tmp_path / 'index'))
+    monkeypatch.setenv('RAGNAR_EVALUATION', str(tmp_path / 'evaluation.sqlite3'))
+    monkeypatch.setattr('ragnar.indexing.OllamaDocumentEmbedder', DocumentEmbedder)
+    monkeypatch.setattr('ragnar.query.OllamaTextEmbedder', TextEmbedder)
+    docs = tmp_path / 'docs'
+    docs.mkdir()
+    pdf = docs / 'manual.PDF'
+
+    objects = [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Count 3 /Kids [4 0 R 6 0 R 8 0 R] >>',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ]
+    for content in (b'BT /F1 12 Tf 10 40 Td (Primeira pagina) Tj ET', b'',
+                    b'BT /F1 12 Tf 10 40 Td (Terceira pagina) Tj ET'):
+        stream_id = len(objects) + 2
+        objects.append(
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100]'
+            b' /Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>' % stream_id
+        )
+        objects.append(b'<< /Length %d >>\nstream\n%s\nendstream' % (len(content), content))
+    data = bytearray(b'%PDF-1.4\n')
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(data))
+        data.extend(b'%d 0 obj\n%s\nendobj\n' % (number, body))
+    start_xref = len(data)
+    data.extend(b'xref\n0 %d\n0000000000 65535 f \n' % (len(objects) + 1))
+    for offset in offsets:
+        data.extend(b'%010d 00000 n \n' % offset)
+    data.extend(b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n'
+                % (len(objects) + 1, start_xref))
+    pdf.write_bytes(data)
+
+    with TestClient(app) as client:
+        config = client.get('/config').json()
+        config.update(documents_path=str(docs), embedding_model='fake')
+        assert client.put('/config', json=config).status_code == 200
+        assert client.post('/index').status_code == 202
+        state = wait_index(client)
+        assert state['result']['new'] == ['manual.PDF']
+        result = client.post('/retrieve', json={'question': 'Quais páginas contêm texto?'})
+        assert result.status_code == 200, result.text
+        sources = result.json()['sources']
+        assert {source['page']: source['content'].strip() for source in sources} == {
+            1: 'Primeira pagina', 3: 'Terceira pagina',
+        }
+        assert all(source['source'] == 'manual.PDF' and 'start_line' not in source for source in sources)

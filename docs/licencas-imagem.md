@@ -108,3 +108,7 @@ Inventário dos metadados Python da imagem construída em 02/12/2026; não é au
 | websocket-client | 1.9.2 | Apache-2.0 |
 | websockets | 17.4 | BSD-3-Clause |
 | yarl | 1.25.1 | Apache-2.0 |
+
+## Extração de PDF
+
+O Dockerfile passou a incluir `poppler-utils` para extração de texto. O Poppler declara GPL-2 ou GPL-3 no pacote inspecionado localmente, com exceções detalhadas em `/usr/share/doc/poppler-utils/copyright`. Confira esse arquivo na imagem reconstruída para as declarações do pacote efetivamente distribuído.

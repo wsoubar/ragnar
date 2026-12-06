@@ -56,3 +56,9 @@ Atualizado em 02/12/2026. Este arquivo registra o estado da execução para reto
 ## Pendências gerais da fase 1
 
 As funcionalidades previstas para a fase 1 foram implementadas. As limitações registradas acima e no README permanecem; o andamento posterior consta no registro da fase correspondente.
+
+## Extensão — PDFs com texto
+
+A indexação aceita PDFs com texto extraível pelo `pdftotext`. Os trechos respeitam os limites de cada página e as fontes retornam `page` a partir de 1. Páginas sem texto são ignoradas. Instale `poppler-utils` para execução local ou reconstrua a imagem Docker. Execute a indexação para incluir os PDFs. Os índices existentes de TXT e Markdown continuam consultáveis.
+
+Validação: 18 testes Python e 4 testes React passaram. O frontend e a imagem Docker foram construídos. Em execução local com API, Chroma e Ollama reais, a indexação e consulta de um PDF fictício retornaram as páginas 1 e 3, preservando a numeração após a página vazia. A integração com Ollama foi exercitada no host.

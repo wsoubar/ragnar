@@ -4,6 +4,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 from threading import Lock, Thread
@@ -33,8 +34,25 @@ def _excluded(path, patterns):
                or fnmatch.fnmatchcase(Path(path).name, p) for p in patterns)
 
 
+def _pdf_pages(raw, path):
+    """Extrai texto UTF-8 e mantém a posição das páginas vazias."""
+    try:
+        result = subprocess.run(
+            ['pdftotext', '-enc', 'UTF-8', '-', '-'],
+            input=raw, capture_output=True, check=True, timeout=120,
+        )
+    except FileNotFoundError as exc:
+        raise ValueError(f"Instale poppler-utils para indexar {path}.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(f"Tempo limite excedido ao extrair texto de {path}.") from exc
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(f"Não foi possível ler o PDF {path}. Verifique se está íntegro e sem senha.") from exc
+    pages = result.stdout.decode('utf-8').removesuffix('\f').split('\f')
+    return list(enumerate(pages, 1))
+
+
 def scan(settings):
-    """Lê arquivos TXT e Markdown permitidos e calcula seus hashes."""
+    """Lê arquivos TXT, Markdown e PDF permitidos e calcula seus hashes."""
     root = Path(settings.documents_path).resolve()
     if not root.is_dir():
         raise ValueError(f"Pasta de documentos não encontrada: {root}")
@@ -49,10 +67,12 @@ def scan(settings):
         for name in sorted(files):
             file = base / name
             relative = file.relative_to(root).as_posix()
-            if file.is_symlink() or file.suffix.lower() not in {'.txt', '.md'} or _excluded(relative, settings.exclusions):
+            suffix = file.suffix.lower()
+            if file.is_symlink() or suffix not in {'.txt', '.md', '.pdf'} or _excluded(relative, settings.exclusions):
                 continue
             raw = file.read_bytes()
-            result[relative] = (hashlib.sha256(raw).hexdigest(), raw.decode('utf-8'))
+            sections = _pdf_pages(raw, relative) if suffix == '.pdf' else [(None, raw.decode('utf-8'))]
+            result[relative] = (hashlib.sha256(raw).hexdigest(), sections)
     return result
 
 
@@ -61,16 +81,20 @@ def chunks(files, settings):
     docs = []
     # Cada novo trecho reutiliza o final do anterior para preservar contexto.
     step = settings.chunk_size - settings.chunk_overlap
-    for path, (_, content) in files.items():
-        for start in range(0, len(content), step):
-            text = content[start:start + settings.chunk_size]
-            if not text.strip():
-                continue
-            line = content.count('\n', 0, start) + 1
-            docs.append(Document(content=text, meta={"source": path, "start_char": start,
-                                                     "end_char": start + len(text), "start_line": line}))
-            if start + settings.chunk_size >= len(content):
-                break
+    for path, (_, sections) in files.items():
+        for page, content in sections:
+            for start in range(0, len(content), step):
+                text = content[start:start + settings.chunk_size]
+                if not text.strip():
+                    continue
+                meta = {"source": path, "start_char": start, "end_char": start + len(text)}
+                if page is None:
+                    meta["start_line"] = content.count('\n', 0, start) + 1
+                else:
+                    meta["page"] = page
+                docs.append(Document(content=text, meta=meta))
+                if start + settings.chunk_size >= len(content):
+                    break
     return docs
 
 

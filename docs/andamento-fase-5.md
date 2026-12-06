@@ -19,4 +19,6 @@ Atualizado em 02/12/2026. A fase de implantação foi implementada; os limites d
 
 ## Retomada
 
-Validar o fluxo de indexação e consulta do container com o Ollama acessível, a persistência do índice ao recriar o container e o HTTPS do ambiente de destino. Avaliar atualização das dependências de desenvolvimento e revisar licenças para distribuição. Não há próxima fase definida no plano original.
+Em 06/12/2026, o Ragnar em Docker acessou o Ollama local do Ubuntu por um encaminhamento temporário com `socat`, limitado ao IP do container na rede Compose. O UFW registrou o bloqueio inicial e o acesso funcionou após a liberação específica da interface, origem, destino e porta TCP. A API indexou um PDF em 311 trechos, recuperou cinco fontes e retornou uma resposta usando o Ollama local. O acesso depende do encaminhamento em execução e dos endereços da rede Docker.
+
+Validar a persistência do índice ao recriar o container e o HTTPS do ambiente de destino. Avaliar atualização das dependências de desenvolvimento e revisar licenças para distribuição. Não há próxima fase definida no plano original.

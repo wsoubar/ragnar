@@ -20,3 +20,11 @@ Atualizado em 02/12/2026. Este arquivo registra o estado para retomada em outra 
 ## Próxima etapa
 
 Antes ou durante a fase 4, verificar a interface em navegador real, inclusive navegação por teclado, responsividade e fluxos completos. A fase 4 contempla busca híbrida e comparação de execuções; a fase 5 contempla container e segurança para uso externo. Como na fase 1, a API permanece sem autenticação e deve ser usada localmente com um único processo.
+
+## Extensão — gerenciamento de coleções
+
+A seção **Coleções do índice** mostra nomes, coleção ativa, datas registradas e quantidade de arquivos disponível. Ao selecionar uma coleção, a interface consulta os caminhos dos arquivos. Novas coleções registram data e catálogo. Nas antigas sem catálogo próprio, recuperam-se os caminhos dos trechos. A data fica indisponível se não foi registrada.
+
+A exclusão exige confirmação na interface. A API protege a coleção ativa e bloqueia a operação durante a indexação ou enquanto a coleção está em uso. Os documentos de origem e o SQLite de avaliação são preservados.
+
+Validação: 19 testes Python, com remoção de uma coleção temporária no Chroma e proteção da coleção ativa. Cinco testes React em DOM simulado, incluindo seleção, cancelamento e confirmação, e build TypeScript/Vite passaram. Nenhuma coleção do usuário foi removida. A inspeção em navegador real não foi executada nesta etapa.

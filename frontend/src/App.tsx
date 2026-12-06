@@ -58,10 +58,109 @@ function Config({onChanged}: {onChanged: () => void}) {
     <section className="card compact"><h2>Importar e exportar</h2><p>Importar preenche o formulário; a configuração só é ativada após salvar. A exportação contém a configuração salva.</p><div className="action-row"><label className="file-label">Importar arquivo<input type="file" accept=".json,.yaml,.yml,application/json,text/yaml" onChange={e => { void importFile(e.target.files?.[0]); e.target.value = '' }} disabled={busy}/></label><label className="inline-label">Formato <select value={format} onChange={e => setFormat(e.target.value as 'yaml' | 'json')}><option value="yaml">YAML</option><option value="json">JSON</option></select></label><a className="button secondary" href={`/config/export/${format}`}>Exportar configuração</a></div></section>{message && <div className="notice" role="status">{message}</div>}</div>
 }
 
+type IndexCollection = { name: string; active: boolean; created_at: string | null; file_count: number | null }
+type CollectionFiles = { files: string[]; complete: boolean }
+
+function IndexCollections({status}: {status: IndexStatus | null}) {
+  const [collections, setCollections] = useState<IndexCollection[] | null>(null)
+  const [selected, setSelected] = useState<IndexCollection | null>(null)
+  const [files, setFiles] = useState<CollectionFiles | null>(null)
+  const [listError, setListError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const [message, setMessage] = useState('')
+  const activeName = status?.active_index
+  const running = status?.status === 'running'
+  const selectedName = selected?.name
+
+  useEffect(() => {
+    let current = true
+    setListError('')
+    api<IndexCollection[]>('/index/collections').then(result => {
+      if (current) setCollections(result)
+    }).catch(error => {
+      if (current) setListError(error.message)
+    })
+    return () => { current = false }
+  }, [activeName, running])
+
+  useEffect(() => {
+    if (!selectedName) return
+    let current = true
+    api<CollectionFiles>(`/index/collections/${encodeURIComponent(selectedName)}/files`).then(result => {
+      if (current) setFiles(result)
+    }).catch(error => {
+      if (current) setActionError(error.message)
+    })
+    return () => { current = false }
+  }, [selectedName])
+
+  function select(collection: IndexCollection) {
+    if (collection.name === selectedName) return
+    setSelected(collection)
+    setFiles(null)
+    setActionError('')
+    setMessage('')
+    setConfirming(false)
+  }
+
+  async function remove(name: string) {
+    setRemoving(true)
+    setActionError('')
+    try {
+      await api(`/index/collections/${encodeURIComponent(name)}`, 'DELETE')
+      setCollections(items => items?.filter(item => item.name !== name) ?? [])
+      setSelected(null)
+      setFiles(null)
+      setConfirming(false)
+      setMessage(`Coleção ${name} removida.`)
+    } catch (error) {
+      setActionError((error as Error).message)
+    } finally {
+      setRemoving(false)
+    }
+  }
+
+  const active = activeName === undefined ? selected?.active : selectedName === activeName
+  return <section className="card">
+    <div className="card-heading"><h2>Coleções do índice</h2></div>
+    {listError && <p className="error" role="alert">{listError}</p>}
+    {!collections && !listError && <p role="status">Carregando coleções…</p>}
+    {collections?.length === 0 && <p className="muted">Nenhuma coleção criada.</p>}
+    {!!collections?.length && <div className="collection-table"><table>
+      <thead><tr><th scope="col">Nome</th><th scope="col">Data da indexação</th><th scope="col">Arquivos</th></tr></thead>
+      <tbody>{collections.map(collection => <tr key={collection.name}>
+        <td><button className="text-button collection-name" disabled={removing} aria-pressed={selectedName === collection.name} onClick={() => select(collection)}>{collection.name}</button>
+          {collection.active && <span className="badge">Ativa</span>}</td>
+        <td>{collection.created_at ? date(collection.created_at) : 'Indisponível'}</td>
+        <td>{collection.file_count ?? (selectedName === collection.name ? files?.files.length : null) ?? '—'}</td>
+      </tr>)}</tbody>
+    </table></div>}
+    {selectedName && <div className="collection-files">
+      <h3>Arquivos de {selectedName}</h3>
+      {actionError && <p className="error" role="alert">{actionError}</p>}
+      {!files && !actionError && <p role="status">Carregando arquivos…</p>}
+      {files && <>
+        {!files.complete && <p className="muted">Lista recuperada dos trechos disponíveis na coleção antiga.</p>}
+        {files.files.length ? <ul>{files.files.map(file => <li key={file}>{file}</li>)}</ul> : <p>Nenhum arquivo encontrado.</p>}
+      </>}
+      <div className="action-row">
+        {active ? <span className="muted">Coleção em uso nas consultas.</span> : confirming ? <>
+          <span>Remover permanentemente esta coleção do índice?</span>
+          <button className="secondary danger" disabled={removing || running} onClick={() => void remove(selectedName)}>Confirmar remoção</button>
+          <button className="text-button" disabled={removing} onClick={() => setConfirming(false)}>Cancelar</button>
+        </> : <button className="secondary danger" disabled={running} onClick={() => {setActionError(''); setConfirming(true)}}>Remover coleção</button>}
+      </div>
+    </div>}
+    {message && <p role="status">{message}</p>}
+  </section>
+}
+
 function IndexPage({status, refresh}: {status: IndexStatus | null; refresh: () => void}) {
   const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false)
   async function start() { setBusy(true); setMessage(''); try { await api('/index', 'POST'); setMessage('Indexação iniciada.'); refresh() } catch(e) { setMessage((e as Error).message) } finally { setBusy(false) } }
-  return <div className="page"><div className="section-heading"><div><p className="eyebrow">BASE DE CONHECIMENTO</p><h1>Indexação</h1><p className="lead">Acompanhe o processamento dos documentos da sua base.</p></div></div><div className="metrics"><div className="metric"><span>ESTADO</span><strong>{status?.status === 'running' ? 'Em andamento' : status?.status === 'succeeded' ? 'Concluída' : status?.status === 'failed' ? 'Falhou' : 'Aguardando'}</strong><small>{status?.phase || 'Nenhuma tarefa em andamento'}</small></div><div className="metric"><span>ÍNDICE ATIVO</span><strong>{status?.index_exists ? 'Disponível' : 'Não criado'}</strong><small>{status?.reindex_required ? 'Reindexação necessária' : 'Configuração compatível'}</small></div><div className="metric"><span>PROGRESSO</span><strong>{status?.processed ?? 0} <em>/ {status?.total ?? 0}</em></strong><small>trechos processados</small></div></div><section className="card"><div className="card-heading"><div><h2>Processar documentos</h2><p>Arquivos TXT, Markdown, PDF com texto, DOCX e XLSX são processados em uma nova coleção. O índice anterior permanece ativo até a conclusão.</p></div></div><div className="progress"><span style={{width: `${status?.total ? Math.min(100, status.processed / status.total * 100) : 0}%`}} /></div><div className="action-row"><button className="primary" onClick={start} disabled={busy || status?.status === 'running'}>{status?.status === 'running' ? 'Indexação em andamento…' : 'Iniciar indexação'} <span>↗</span></button><button className="text-button" onClick={refresh}>Atualizar estado</button></div>{status?.error && <p className="error" role="alert">{status.error}</p>}{message && <p role="status">{message}</p>}</section>{status?.result && <section className="card"><h2>Última execução</h2><div className="change-grid">{([['Novos', status.result.new], ['Alterados', status.result.changed], ['Removidos da base', status.result.removed]] as [string, string[]][]).map(([label, files]) => <div key={label}><strong>{files.length}</strong><span>{label}</span>{files.map(f => <small key={f}>{f}</small>)}</div>)}</div></section>}</div>
+  return <div className="page"><div className="section-heading"><div><p className="eyebrow">BASE DE CONHECIMENTO</p><h1>Indexação</h1><p className="lead">Acompanhe o processamento dos documentos da sua base.</p></div></div><div className="metrics"><div className="metric"><span>ESTADO</span><strong>{status?.status === 'running' ? 'Em andamento' : status?.status === 'succeeded' ? 'Concluída' : status?.status === 'failed' ? 'Falhou' : 'Aguardando'}</strong><small>{status?.phase || 'Nenhuma tarefa em andamento'}</small></div><div className="metric"><span>ÍNDICE ATIVO</span><strong>{status?.index_exists ? 'Disponível' : 'Não criado'}</strong><small>{status?.reindex_required ? 'Reindexação necessária' : 'Configuração compatível'}</small></div><div className="metric"><span>PROGRESSO</span><strong>{status?.processed ?? 0} <em>/ {status?.total ?? 0}</em></strong><small>trechos processados</small></div></div><section className="card"><div className="card-heading"><div><h2>Processar documentos</h2><p>Arquivos TXT, Markdown, PDF com texto, DOCX e XLSX são processados em uma nova coleção. O índice anterior permanece ativo até a conclusão.</p></div></div><div className="progress"><span style={{width: `${status?.total ? Math.min(100, status.processed / status.total * 100) : 0}%`}} /></div><div className="action-row"><button className="primary" onClick={start} disabled={busy || status?.status === 'running'}>{status?.status === 'running' ? 'Indexação em andamento…' : 'Iniciar indexação'} <span>↗</span></button><button className="text-button" onClick={refresh}>Atualizar estado</button></div>{status?.error && <p className="error" role="alert">{status.error}</p>}{message && <p role="status">{message}</p>}</section>{status?.result && <section className="card"><h2>Última execução</h2><div className="change-grid">{([['Novos', status.result.new], ['Alterados', status.result.changed], ['Removidos da base', status.result.removed]] as [string, string[]][]).map(([label, files]) => <div key={label}><strong>{files.length}</strong><span>{label}</span>{files.map(f => <small key={f}>{f}</small>)}</div>)}</div></section>}<IndexCollections status={status} /></div>
 }
 
 function Ask() {

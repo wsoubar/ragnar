@@ -5,7 +5,6 @@ import math
 import re
 from collections import Counter
 
-import chromadb
 from haystack.dataclasses import ChatMessage
 from haystack_integrations.components.embedders.ollama import OllamaTextEmbedder
 from haystack_integrations.components.generators.ollama import OllamaChatGenerator
@@ -70,13 +69,15 @@ def retrieve(index, question):
             raise QueryConflict('Não há índice ativo. Execute a indexação.')
         if manifest['signature'] != signature(settings):
             raise QueryConflict('A configuração do índice mudou. Execute a reindexação.')
-    if not manifest['chunks']:
-        return settings, []
+        if not manifest['chunks']:
+            return settings, []
+        collection = manifest['collection']
+        index.readers[collection] += 1
     try:
         path = str(index.root / 'chroma')
         # ChromaDocumentStore cria coleções ausentes; verifique antes de abri-la.
-        chromadb.PersistentClient(path=path).get_collection(manifest['collection'])
-        store = ChromaDocumentStore(collection_name=manifest['collection'], persist_path=path)
+        stored = index.chroma().get_collection(collection)
+        store = ChromaDocumentStore(collection_name=collection, persist_path=path, metadata=stored.metadata)
         vector = OllamaTextEmbedder(model=settings.embedding_model, url=str(settings.ollama_url)).run(text=question)['embedding']
         if not vector:
             raise ValueError('O modelo não retornou embedding para a pergunta.')
@@ -97,6 +98,11 @@ def retrieve(index, question):
         ]
     except Exception as exc:
         raise QueryUnavailable('Não foi possível recuperar os trechos. Verifique o índice e o Ollama.') from exc
+    finally:
+        with index.lock:
+            index.readers[collection] -= 1
+            if not index.readers[collection]:
+                del index.readers[collection]
 
 
 def answer(settings, question, sources):

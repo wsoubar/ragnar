@@ -40,6 +40,7 @@ def test_index_lifecycle(tmp_path, monkeypatch):
     (folder / 'b.md').write_text('documento b', encoding='utf-8')
     (folder / 'ignored.md').write_text('ignorar', encoding='utf-8')
     with TestClient(app) as client:
+        assert client.get('/index/collections').json() == []
         assert client.post('/index').status_code == 422
         config = client.get('/config').json()
         config.update(documents_path=str(folder), embedding_model='fake', exclusions=['ignored.md'], chunk_size=15, chunk_overlap=3)
@@ -61,6 +62,28 @@ def test_index_lifecycle(tmp_path, monkeypatch):
         assert second['status'] == 'succeeded', second
         assert second['result'] == {'new': ['c.txt'], 'changed': ['a.txt'], 'removed': ['b.md']}
         assert first['active_index'] != second['active_index']
+        old_name, active_name = first['active_index'], second['active_index']
+        collections = client.get('/index/collections').json()
+        assert [(item['name'], item['active'], item['file_count']) for item in collections] == [
+            (active_name, True, 2), (old_name, False, 2),
+        ]
+        assert all(item['created_at'] for item in collections)
+        old_url = f'/index/collections/{old_name}'
+        assert client.get(f'{old_url}/files').json() == {'files': ['a.txt', 'b.md'], 'complete': True}
+        assert client.get(f'/index/collections/{active_name}/files').json() == {
+            'files': ['a.txt', 'c.txt'], 'complete': True,
+        }
+        assert client.delete(f'/index/collections/{active_name}').status_code == 409
+        legacy_name = 'ragnar_' + 'a' * 32
+        legacy = ChromaDocumentStore(collection_name=legacy_name, persist_path=str(tmp_path / 'index' / 'chroma'))
+        legacy.write_documents(docs)
+        assert client.get(f'/index/collections/{legacy_name}/files').json() == {
+            'files': ['a.txt', 'b.md'], 'complete': False,
+        }
+        assert client.delete(old_url).status_code == 204
+        assert client.get(f'{old_url}/files').status_code == 404
+        assert client.delete(old_url).status_code == 404
+        assert client.get('/index').json()['active_index'] == active_name
         config['embedding_model'] = 'outro'
         client.put('/config', json=config)
         assert client.get('/index').json()['reindex_required']

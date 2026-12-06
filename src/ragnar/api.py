@@ -11,6 +11,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 import yaml
+from chromadb.errors import NotFoundError
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -138,6 +139,32 @@ def index_start(request: Request):
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"message": "Indexação iniciada. Consulte GET /index para acompanhar."}
+
+
+@app.get('/index/collections')
+def index_collections(request: Request):
+    """Lista as coleções persistidas no índice."""
+    return request.app.state.index.collections()
+
+
+@app.get('/index/collections/{name}/files')
+def index_collection_files(name: str, request: Request):
+    """Lista os arquivos presentes na coleção selecionada."""
+    try:
+        return request.app.state.index.collection_files(name)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail='Coleção não encontrada.') from exc
+
+
+@app.delete('/index/collections/{name}', status_code=204)
+def index_delete_collection(name: str, request: Request):
+    """Remove uma coleção inativa do Chroma."""
+    try:
+        request.app.state.index.delete_collection(name)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail='Coleção não encontrada.') from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 class Question(BaseModel):

@@ -10,14 +10,21 @@ const status = {status:'idle', phase:null, processed:0, total:0, error:null, ind
 let questions: Record<string, unknown>[]
 let runs: Record<string, unknown>[]
 let savedConfig: typeof config
+let collections: {name: string; active: boolean; created_at: string | null; file_count: number | null}[]
 const response = (value: unknown, code = 200) => new Response(code === 204 ? null : JSON.stringify(value), {status:code, headers:{'Content-Type':'application/json'}})
 
 beforeEach(() => {
-  questions = []; runs = []; savedConfig = {...config}
+  questions = []; runs = []; savedConfig = {...config}; collections = []
   vi.stubGlobal('fetch', vi.fn(async (path: string, options: RequestInit = {}) => {
     const method = options.method || 'GET'; const body = options.body ? JSON.parse(options.body as string) : undefined
     if (path === '/index' && method === 'GET') return response(status)
     if (path === '/index' && method === 'POST') return response({message:'ok'}, 202)
+    if (path === '/index/collections') return response(collections)
+    if (path === '/index/collections/colecao-antiga/files') return response({files:['manual.pdf'], complete:false})
+    if (path === '/index/collections/colecao-antiga' && method === 'DELETE') {
+      collections = []
+      return response(null, 204)
+    }
     if (path === '/config' && method === 'GET') return response(savedConfig)
     if (path === '/config' && method === 'PUT') {savedConfig = body; return response(savedConfig)}
     if (path === '/config/parse') return response({...config, documents_path:'/importado'})
@@ -35,6 +42,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('interface administrativa', () => {
+  it('abre os arquivos de uma coleção e exige confirmação antes de remover', async () => {
+    collections = [{name:'colecao-antiga', active:false, created_at:null, file_count:null}]
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', {name:'colecao-antiga'}))
+    await screen.findByText('manual.pdf')
+    await user.click(screen.getByRole('button', {name:'Remover coleção'}))
+    await user.click(screen.getByRole('button', {name:'Cancelar'}))
+    expect(screen.getByText('manual.pdf')).toBeTruthy()
+    await user.click(screen.getByRole('button', {name:'Remover coleção'}))
+    await user.click(screen.getByRole('button', {name:'Confirmar remoção'}))
+    await screen.findByText('Nenhuma coleção criada.')
+  })
+
   it('importa configuração sem ativá-la antes de salvar e inicia indexação', async () => {
     const user = userEvent.setup(); render(<App />)
     await user.click(screen.getByRole('button', {name:/Iniciar indexação/}))

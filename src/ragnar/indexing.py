@@ -4,12 +4,17 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import subprocess
 import tempfile
+from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock, Thread
 from uuid import uuid4
 
+import chromadb
+from chromadb.errors import NotFoundError
 from haystack import Document
 from haystack_integrations.components.embedders.ollama import OllamaDocumentEmbedder
 from haystack_integrations.document_stores.chroma import ChromaDocumentStore
@@ -19,6 +24,7 @@ from ragnar.office import excel_sections, word_sections
 
 OFFICE_READERS = {'.docx': word_sections, '.xlsx': excel_sections}
 SUPPORTED_SUFFIXES = {'.txt', '.md', '.pdf', *OFFICE_READERS}
+COLLECTION_NAME = re.compile(r'ragnar_[0-9a-f]{32}')
 
 
 def signature(settings):
@@ -119,6 +125,7 @@ class IndexManager:
         self.root = Path(root)
         self.settings_store = settings_store
         self.lock = Lock()
+        self.readers = Counter()
         self.state = {"status": "idle", "phase": None, "processed": 0, "total": 0, "error": None, "result": None}
 
     def manifest(self):
@@ -144,6 +151,63 @@ class IndexManager:
             if self.state['status'] == 'running':
                 raise RuntimeError('A configuração não pode ser alterada durante a indexação.')
             self.settings_store.write(settings)
+
+    def chroma(self):
+        return chromadb.PersistentClient(path=str(self.root / 'chroma'))
+
+    def collections(self):
+        """Lista apenas coleções do Ragnar, sem carregar seus trechos."""
+        with self.lock:
+            manifest = self.manifest() or {}
+            if not (self.root / 'chroma' / 'chroma.sqlite3').is_file():
+                return []
+            result = []
+            for collection in self.chroma().list_collections():
+                if not COLLECTION_NAME.fullmatch(collection.name):
+                    continue
+                metadata = collection.metadata or {}
+                active = collection.name == manifest.get('collection')
+                count = None
+                if active:
+                    count = len(manifest['files'])
+                elif 'ragnar_chunk_count' in metadata and collection.count() == metadata['ragnar_chunk_count']:
+                    count = metadata['ragnar_file_count']
+                result.append({"name": collection.name, "active": active,
+                               "created_at": metadata.get('ragnar_created_at'), "file_count": count})
+            return sorted(result, key=lambda item: (item['active'], item['created_at'] or '', item['name']), reverse=True)
+
+    def _collection(self, name):
+        if not COLLECTION_NAME.fullmatch(name) or not (self.root / 'chroma' / 'chroma.sqlite3').is_file():
+            raise NotFoundError('Coleção não encontrada.')
+        return self.chroma().get_collection(name)
+
+    def collection_files(self, name):
+        """Recupera a lista original ou identifica os arquivos nos trechos antigos."""
+        with self.lock:
+            collection = self._collection(name)
+            manifest = self.manifest() or {}
+            if name == manifest.get('collection'):
+                return {"files": sorted(manifest['files']), "complete": True}
+            metadata = collection.metadata or {}
+            if 'ragnar_chunk_count' in metadata and collection.count() == metadata['ragnar_chunk_count']:
+                return {"files": json.loads(metadata['ragnar_files']), "complete": True}
+            files = set()
+            for offset in range(0, collection.count(), 1000):
+                batch = collection.get(limit=1000, offset=offset, include=['metadatas'])
+                files.update(meta['source'] for meta in batch['metadatas'] if meta and 'source' in meta)
+            return {"files": sorted(files), "complete": False}
+
+    def delete_collection(self, name):
+        """Exclui uma coleção inativa que não está em uso."""
+        with self.lock:
+            if self.state['status'] == 'running':
+                raise RuntimeError('Aguarde a indexação terminar para remover uma coleção.')
+            if name == (self.manifest() or {}).get('collection'):
+                raise RuntimeError('A coleção ativa não pode ser removida.')
+            if self.readers[name]:
+                raise RuntimeError('A coleção está em uso. Tente novamente em instantes.')
+            self._collection(name)
+            self.chroma().delete_collection(name)
 
     def start(self):
         """Valida as condições iniciais e inicia a indexação em outra thread."""
@@ -185,7 +249,15 @@ class IndexManager:
             collection = 'ragnar_' + uuid4().hex
             # Cada execução cria uma coleção própria; a anterior segue ativa até a troca do manifesto.
             self.root.mkdir(parents=True, exist_ok=True)
-            store = ChromaDocumentStore(collection_name=collection, persist_path=str(self.root / 'chroma'))
+            store = ChromaDocumentStore(
+                collection_name=collection, persist_path=str(self.root / 'chroma'),
+                metadata={
+                    "ragnar_created_at": datetime.now(timezone.utc).isoformat(),
+                    "ragnar_files": json.dumps(sorted(hashes), ensure_ascii=False),
+                    "ragnar_file_count": len(hashes),
+                    "ragnar_chunk_count": len(documents),
+                },
+            )
             if documents:
                 store.write_documents(documents)
             else:

@@ -65,8 +65,10 @@ Validação: 18 testes Python e 4 testes React passaram. O frontend e a imagem D
 
 ## Extensão — Word e Excel
 
-A indexação aceita `.docx` e `.xlsx`. No Word, o corpo principal fornece parágrafos e linhas de tabelas com suas posições no documento. No Excel, a primeira linha preenchida de cada aba fornece os rótulos das colunas. Cada trecho registra a aba e o intervalo de células. Fórmulas são lidas pelo resultado salvo. Os formatos legados `.doc` e `.xls` ficam fora desta etapa.
+A indexação aceita `.docx` e `.xlsx`. No Word, o corpo principal fornece parágrafos e linhas de tabelas com suas posições no documento. No Excel, a primeira linha preenchida de cada aba fornece os rótulos das colunas. Cada trecho registra a aba e o intervalo de células. Fórmulas são lidas pelo resultado salvo. Para incluir arquivos `.doc`, `.xls` ou `.xlsb`, siga a conversão documentada no [README](../README.md#indexação).
 
 Validação: 19 testes Python, 4 testes React, build do frontend, build Docker e `pip check` passaram. Uma indexação isolada e uma busca híbrida com Chroma e Ollama reais recuperaram o parágrafo do Word e a faixa de células esperada do Excel. O teste com o Ollama foi executado localmente, no host.
 
 Para usar, atualize as dependências e reinicie a API ou reconstrua a imagem do Compose. Execute a indexação para incluir os arquivos novos no índice ativo.
+
+A inspeção e a remoção de coleções antigas estão registradas na [fase 3](andamento-fase-3.md#extensão--gerenciamento-de-coleções).

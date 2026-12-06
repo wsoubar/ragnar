@@ -23,7 +23,9 @@ Antes ou durante a fase 4, verificar a interface em navegador real, inclusive na
 
 ## Extensão — gerenciamento de coleções
 
-A seção **Coleções do índice** mostra nomes, coleção ativa, datas registradas e quantidade de arquivos disponível. Ao selecionar uma coleção, a interface consulta os caminhos dos arquivos. Novas coleções registram data e catálogo. Nas antigas sem catálogo próprio, recuperam-se os caminhos dos trechos. A data fica indisponível se não foi registrada.
+A seção **Coleções do índice** mostra nomes, coleção ativa, datas registradas e quantidade de arquivos disponível. Clicar no nome abre a lista de caminhos da coleção. As consultas continuam usando a coleção da última indexação bem-sucedida.
+
+O Chroma guarda a data de criação em UTC no metadado `ragnar_created_at` e o catálogo de caminhos em `ragnar_files`. A interface apresenta a data no horário local e lista as inativas com data da mais recente para a mais antiga. Para coleções antigas sem catálogo próprio, a API recupera os caminhos pelos trechos persistidos. A data fica indisponível quando não foi registrada.
 
 A exclusão exige confirmação na interface. A API protege a coleção ativa e bloqueia a operação durante a indexação ou enquanto a coleção está em uso. Os documentos de origem e o SQLite de avaliação são preservados.
 

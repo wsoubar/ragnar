@@ -18,7 +18,9 @@ Acesse `http://127.0.0.1:8000/` na própria máquina. Quando solicitado, use usu
 
 Na configuração da interface, use `/app/documents` como pasta de documentos. Dentro do container `localhost` aponta para o próprio container: para um Ollama no host, teste `http://host.docker.internal:11434`, disponibilizado pelo Compose. No Linux, Ollama precisa escutar em uma interface acessível a partir da rede Docker; seu padrão restrito a loopback pode impedir a conexão. Restrinja o acesso ao Ollama por firewall: ele não deve ficar público. Configure e instale modelos fora do Ragnar; verifique as licenças dos modelos antes do uso. Se usar outro servidor, informe sua URL acessível ao container. Salve e indexe pela interface.
 
-O volume nomeado `ragnar_data` contém YAML, índice e SQLite. Ele sobrevive à recriação do container. Faça backups consistentes com a aplicação parada, incluindo todos os arquivos do volume, e teste sua restauração. Nunca use `docker compose down -v` se quiser preservar os dados. Uma instalação local anterior não é migrada automaticamente; para migrá-la, faça backup e copie configuração, índice e banco juntos, com a aplicação parada, ajustando os caminhos internos e reindexando quando necessário. Leia o arquivo YAML antes de ativar a instância.
+O volume nomeado `ragnar_data` é montado em `/app/data` e contém a configuração YAML, o índice e o SQLite de avaliação. O Chroma persiste `chroma.sqlite3` e os arquivos dos índices vetoriais em `/app/data/index/chroma/`. O arquivo `/app/data/index/manifest.json` identifica a coleção ativa.
+
+O volume sobrevive à recriação do container. Faça backups consistentes com a aplicação parada, incluindo todos os arquivos do volume, e teste sua restauração. Nunca use `docker compose down -v` se quiser preservar os dados. Uma instalação local anterior não é migrada automaticamente; para migrá-la, faça backup e copie configuração, índice e banco juntos, com a aplicação parada, ajustando os caminhos internos e reindexando quando necessário. Leia o arquivo YAML antes de ativar a instância.
 
 ## HTTPS por proxy reverso
 

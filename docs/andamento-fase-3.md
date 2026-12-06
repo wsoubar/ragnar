@@ -30,3 +30,7 @@ O Chroma guarda a data de criação em UTC no metadado `ragnar_created_at` e o c
 A exclusão exige confirmação na interface. A API protege a coleção ativa e bloqueia a operação durante a indexação ou enquanto a coleção está em uso. Os documentos de origem e o SQLite de avaliação são preservados.
 
 Validação: 19 testes Python, com remoção de uma coleção temporária no Chroma e proteção da coleção ativa. Cinco testes React em DOM simulado, incluindo seleção, cancelamento e confirmação, e build TypeScript/Vite passaram. Nenhuma coleção do usuário foi removida. A inspeção em navegador real não foi executada nesta etapa.
+
+## Ajuste dos rótulos de recuperação
+
+Em **Configuração → Recuperação e resposta**, tamanho e sobreposição explicitam a unidade em caracteres. Resultados por consulta indicam a quantidade de trechos. Validação: cinco testes React em DOM simulado e build TypeScript/Vite passaram.

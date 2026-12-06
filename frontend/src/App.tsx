@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 type Settings = { documents_path: string; exclusions: string[]; ollama_url: string; generation_model: string; embedding_model: string; chunk_size: number; chunk_overlap: number; search_strategy: 'semantic' | 'hybrid'; top_k: number; generation_instructions: string }
 type IndexStatus = { status: string; phase: string | null; processed: number; total: number; error: string | null; index_exists: boolean; reindex_required: boolean; active_index: string | null; result: {new: string[]; changed: string[]; removed: string[]} | null }
@@ -163,10 +163,60 @@ function IndexPage({status, refresh}: {status: IndexStatus | null; refresh: () =
   return <div className="page"><div className="section-heading"><div><p className="eyebrow">BASE DE CONHECIMENTO</p><h1>Indexação</h1><p className="lead">Acompanhe o processamento dos documentos da sua base.</p></div></div><div className="metrics"><div className="metric"><span>ESTADO</span><strong>{status?.status === 'running' ? 'Em andamento' : status?.status === 'succeeded' ? 'Concluída' : status?.status === 'failed' ? 'Falhou' : 'Aguardando'}</strong><small>{status?.phase || 'Nenhuma tarefa em andamento'}</small></div><div className="metric"><span>ÍNDICE ATIVO</span><strong>{status?.index_exists ? 'Disponível' : 'Não criado'}</strong><small>{status?.reindex_required ? 'Reindexação necessária' : 'Configuração compatível'}</small></div><div className="metric"><span>PROGRESSO</span><strong>{status?.processed ?? 0} <em>/ {status?.total ?? 0}</em></strong><small>trechos processados</small></div></div><section className="card"><div className="card-heading"><div><h2>Processar documentos</h2><p>Arquivos TXT, Markdown, PDF com texto, DOCX e XLSX são processados em uma nova coleção. O índice anterior permanece ativo até a conclusão.</p></div></div><div className="progress"><span style={{width: `${status?.total ? Math.min(100, status.processed / status.total * 100) : 0}%`}} /></div><div className="action-row"><button className="primary" onClick={start} disabled={busy || status?.status === 'running'}>{status?.status === 'running' ? 'Indexação em andamento…' : 'Iniciar indexação'} <span>↗</span></button><button className="text-button" onClick={refresh}>Atualizar estado</button></div>{status?.error && <p className="error" role="alert">{status.error}</p>}{message && <p role="status">{message}</p>}</section>{status?.result && <section className="card"><h2>Última execução</h2><div className="change-grid">{([['Novos', status.result.new], ['Alterados', status.result.changed], ['Removidos da base', status.result.removed]] as [string, string[]][]).map(([label, files]) => <div key={label}><strong>{files.length}</strong><span>{label}</span>{files.map(f => <small key={f}>{f}</small>)}</div>)}</div></section>}<IndexCollections status={status} /></div>
 }
 
+type QueryResult = {answer?: string; sources: Source[]}
+type SavedQuery = {question: string; result: QueryResult}
+const lastQueryKey = 'ragnar.last-query.v1'
+
+function loadLastQuery(): SavedQuery | null {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(lastQueryKey) ?? 'null') as SavedQuery | null
+    if (typeof saved?.question !== 'string' || !Array.isArray(saved.result?.sources)) return null
+    if (saved.result.answer !== undefined && typeof saved.result.answer !== 'string') return null
+    return saved.result.sources.every(source => typeof source?.source === 'string') ? saved : null
+  } catch {
+    return null
+  }
+}
+
 function Ask() {
-  const [question, setQuestion] = useState(''); const [result, setResult] = useState<{answer?: string; sources: Source[]} | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState('')
-  async function submit(mode: 'ask' | 'retrieve') { if (!question.trim()) { setError('Digite uma pergunta.'); return } setBusy(true); setError(''); setResult(null); try { setResult(await api(`/${mode}`, 'POST', {question})) } catch(e) { setError((e as Error).message) } finally { setBusy(false) } }
-  return <div className="page"><div className="section-heading"><div><p className="eyebrow">EXPLORAR A BASE</p><h1>Consultas</h1><p className="lead">Faça uma pergunta ou examine os trechos recuperados.</p></div></div><section className="card"><label>Sua pergunta<textarea rows={4} value={question} onChange={e => setQuestion(e.target.value)} placeholder="O que você gostaria de saber sobre seus documentos?" maxLength={10000} /></label><div className="action-row"><button className="primary" disabled={busy} onClick={() => void submit('ask')}>{busy ? 'Consultando…' : 'Gerar resposta'} <span>↗</span></button><button className="secondary" disabled={busy} onClick={() => void submit('retrieve')}>Apenas recuperar trechos</button></div>{error && <p className="error" role="alert">{error}</p>}</section>{result && <><section className="card"><div className="card-heading"><div><span className="step">RESULTADO</span><h2>{result.answer === undefined ? 'Trechos recuperados' : 'Resposta'}</h2></div></div>{result.answer !== undefined && <p className="answer">{result.answer}</p>}<p className="muted">As fontes são trechos candidatos, não garantia de uso pelo modelo.</p><SourceList sources={result.sources} /></section></>}</div>
+  const [lastQuery, setLastQuery] = useState(loadLastQuery)
+  const [question, setQuestion] = useState(lastQuery?.question ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const result = lastQuery?.result
+  const questionInput = useRef<HTMLTextAreaElement>(null)
+
+  function newQuery() {
+    setQuestion('')
+    setLastQuery(null)
+    setError('')
+    questionInput.current?.focus()
+  }
+
+  async function submit(mode: 'ask' | 'retrieve') {
+    const submittedQuestion = question.trim()
+    if (!submittedQuestion) {
+      setError('Digite uma pergunta.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api<QueryResult>(`/${mode}`, 'POST', {question: submittedQuestion})
+      const saved = {question: submittedQuestion, result}
+      setLastQuery(saved)
+      try {
+        window.localStorage.setItem(lastQueryKey, JSON.stringify(saved))
+      } catch {
+        // O resultado continua disponível na tela se o navegador impedir a gravação.
+      }
+    } catch (error) {
+      setError((error as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className="page"><div className="section-heading"><div><p className="eyebrow">EXPLORAR A BASE</p><h1>Consultas</h1><p className="lead">Faça uma pergunta ou examine os trechos recuperados.</p></div></div><section className="card"><label>Sua pergunta<textarea ref={questionInput} rows={4} value={question} onChange={e => setQuestion(e.target.value)} placeholder="O que você gostaria de saber sobre seus documentos?" maxLength={10000} /></label><div className="action-row"><button className="primary" disabled={busy} onClick={() => void submit('ask')}>{busy ? 'Consultando…' : 'Gerar resposta'} <span>↗</span></button><button className="secondary" disabled={busy} onClick={() => void submit('retrieve')}>Apenas recuperar trechos</button><button className="secondary" disabled={busy} onClick={newQuery}>Nova Consulta</button></div>{error && <p className="error" role="alert">{error}</p>}</section>{result && <><section className="card"><div className="card-heading"><div><span className="step">RESULTADO</span><h2>{result.answer === undefined ? 'Trechos recuperados' : 'Resposta'}</h2></div></div>{result.answer !== undefined && <p className="answer">{result.answer}</p>}<p className="muted">As fontes são trechos candidatos, não garantia de uso pelo modelo.</p><SourceList sources={result.sources} /></section></>}</div>
 }
 
 function ResultCard({result, runId, onReviewed}: {result: EvalResult; runId: string; onReviewed: () => void}) {

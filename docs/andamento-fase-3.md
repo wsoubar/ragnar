@@ -34,3 +34,9 @@ Validação: 19 testes Python, com remoção de uma coleção temporária no Chr
 ## Ajuste dos rótulos de recuperação
 
 Em **Configuração → Recuperação e resposta**, tamanho e sobreposição explicitam a unidade em caracteres. Resultados por consulta indicam a quantidade de trechos. Validação: cinco testes React em DOM simulado e build TypeScript/Vite passaram.
+
+## Última consulta no navegador
+
+A tela **Consultas** salva a pergunta e o resultado da última consulta concluída no `localStorage`. Ao voltar à tela ou recarregar a aplicação no mesmo navegador e endereço, a interface recupera a resposta e as fontes sem repetir a chamada à API. O teste de interface verifica a navegação e a remontagem da aplicação com o resultado salvo. Cinco testes React e o build TypeScript/Vite passaram.
+
+O botão **Nova Consulta** limpa a pergunta, a resposta e as fontes da tela e devolve o foco ao campo. O teste verifica a limpeza, o foco e a preservação da última consulta concluída no navegador. Cinco testes React e o build passaram com esse ajuste.

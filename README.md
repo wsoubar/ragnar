@@ -20,11 +20,11 @@ python3 -m venv .venv
 npm ci --prefix frontend
 npm --prefix frontend run build
 ollama pull embeddinggemma:latest
-ollama pull mistral:latest
+ollama pull qwen3.5:4b
 .venv/bin/uvicorn ragnar.api:app --host 127.0.0.1 --port 8000
 ```
 
-1. Abra [o painel local](http://127.0.0.1:8000/). Em **Configuração**, defina **Pasta de documentos** como `./documentos-fontes`, **Modelo de embeddings** como `embeddinggemma:latest` e **Modelo de geração** como `mistral:latest`. Salve a configuração.
+1. Abra [o painel local](http://127.0.0.1:8000/). Em **Configuração**, defina **Pasta de documentos** como `./documentos-fontes`, **Modelo de embeddings** como `embeddinggemma:latest` e **Modelo de geração** como `qwen3.5:4b`. Salve a configuração.
 2. Em **Visão geral**, clique em **Iniciar indexação** e aguarde o fim do processamento.
 3. Em **Consultas**, pergunte **“Qual é o horário de atendimento aos sábados?”** e clique em **Gerar resposta**. A resposta esperada é **das 9h às 13h**, com `horarios.txt` entre as fontes.
 

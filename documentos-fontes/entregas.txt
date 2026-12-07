@@ -1,2 +1,12 @@
 Armazém Lua de Papel — empresa fictícia
-O prazo estimado para entregas locais é de dois dias úteis após a confirmação do pedido. A retirada na loja fica disponível no próximo dia útil.
+Entregas locais e retirada na loja
+O prazo estimado para entregas locais é de dois dias úteis após a confirmação do pedido.
+A retirada na loja fica disponível no próximo dia útil após a confirmação do pedido.
+Para esses prazos, são dias úteis de segunda a sexta, exceto feriados.
+O sábado tem atendimento na loja, mas não entra na contagem dos prazos.
+A entrega local usa o endereço informado no pedido.
+Se precisar corrigir o endereço, informe o número do pedido antes do envio.
+Para retirar na loja, aguarde o aviso de disponibilidade.
+Na retirada, apresente o número do pedido.
+A retirada segue os horários publicados em horarios.txt.
+Se a entrega não ocorrer até o fim do prazo estimado, entre em contato com o atendimento.

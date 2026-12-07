@@ -1,3 +1,12 @@
 Armazém Lua de Papel — empresa fictícia
-Atendimento ao público: de segunda a sexta, das 9h às 18h, e aos sábados, das 9h às 13h.
+Horários de atendimento da loja
+De segunda a sexta, a loja atende das 9h às 18h.
+Aos sábados, o atendimento é das 9h às 13h.
 A loja fecha aos domingos e feriados.
+Os horários seguem a hora local da loja.
+A retirada de pedidos ocorre durante o horário de atendimento.
+O balcão recebe solicitações de troca durante o horário de atendimento.
+O prazo para solicitar troca consta em politica-de-trocas.txt.
+A disponibilidade para retirada segue o prazo informado em entregas.txt.
+Para retirar um pedido, aguarde a confirmação de que ele está disponível.
+Pedidos podem ser confirmados no próximo dia útil se recebidos fora do horário de atendimento.

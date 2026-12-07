@@ -1,2 +1,12 @@
 Armazém Lua de Papel — empresa fictícia
-Nesta simulação, a política interna aceita pedidos de troca em até 15 dias corridos após a entrega. Para solicitar a troca, informe o número do pedido e apresente o produto com a embalagem original.
+Política interna de trocas para esta simulação
+A loja aceita pedidos de troca em até 15 dias corridos após a entrega.
+Para pedidos retirados na loja, o prazo começa na data da retirada.
+Para solicitar a troca, informe o número do pedido.
+Apresente o produto com a embalagem original.
+Informe o motivo da troca para que a equipe registre a solicitação.
+O atendimento confere o pedido e informa se há um item de reposição disponível.
+Se o item estiver indisponível, a equipe informa quais alternativas estão em estoque.
+A solicitação pode ser apresentada no balcão no horário de atendimento.
+Consulte horarios.txt para verificar o funcionamento aos sábados e feriados.
+O prazo de troca é contado em dias corridos, inclusive fins de semana e feriados.

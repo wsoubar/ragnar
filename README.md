@@ -90,6 +90,14 @@ npm --prefix frontend run build
 As licenças declaradas no ambiente testado constam no [inventário de dependências](docs/licencas-dependencias.md); ele deve ser revisado para cada distribuição.
 As licenças declaradas pelas dependências do frontend constam no [inventário do frontend](docs/licencas-frontend.md).
 
+## Base fictícia de exemplo
+
+A pasta `documentos-fontes/` contém três arquivos TXT com dados fictícios do Armazém Lua de Papel.
+
+1. Com a API iniciada a partir da raiz do repositório, consulte `GET /config` e envie a configuração completa em `PUT /config`, com `documents_path: ./documentos-fontes` e os modelos de embeddings e geração disponíveis no seu Ollama.
+2. Reindexe a base com `.venv/bin/ragnar indexar` e confirme a conclusão com `.venv/bin/ragnar estado`. Se já usa outra base, execute o exemplo em uma instância separada, com caminhos próprios para a configuração, o índice e o histórico de avaliação.
+3. Execute `.venv/bin/ragnar perguntar 'Qual é o horário de atendimento aos sábados?'`. A resposta esperada é **das 9h às 13h**, com `horarios.txt` entre as fontes.
+
 ## Avaliação
 
 A API mantém perguntas e histórico em SQLite, em `data/evaluation.sqlite3` ou no caminho definido por `RAGNAR_EVALUATION`. Preserve esse arquivo em backup e em volume persistente; ele contém perguntas, trechos de documentos e respostas. A API deve continuar em um único processo; execute apenas avaliações compatíveis com a configuração e o índice ativos.

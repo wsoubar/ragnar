@@ -1,0 +1,2 @@
+Armazém Lua de Papel — empresa fictícia
+Nesta simulação, a política interna aceita pedidos de troca em até 15 dias corridos após a entrega. Para solicitar a troca, informe o número do pedido e apresente o produto com a embalagem original.

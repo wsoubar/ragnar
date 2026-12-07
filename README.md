@@ -1,6 +1,42 @@
 # Ragnar
 
-Aplicação RAG para uma base de documentos. Consulte os registros das [fases 1](docs/andamento-fase-1.md), [2](docs/andamento-fase-2.md) e [3](docs/andamento-fase-3.md), [4](docs/andamento-fase-4.md), [5](docs/andamento-fase-5.md) e [o plano](docs/plano-implementacao.md).
+## Sobre o Ragnar
+
+O Ragnar é uma aplicação web para fazer perguntas em linguagem natural sobre uma base de documentos. O sistema indexa os arquivos, recupera os trechos mais relevantes para cada pergunta e usa esses trechos como contexto para gerar uma resposta. Essa abordagem é chamada de RAG (*Retrieval-Augmented Generation*). A aplicação também mostra os arquivos e as localizações dos trechos recuperados para facilitar a conferência da resposta.
+
+O projeto foi desenvolvido para estudar e praticar engenharia de aplicações com IA generativa. O objetivo é experimentar o fluxo completo, da extração de texto e da criação de embeddings até a recuperação, a geração e a avaliação de respostas. O Ragnar permite comparar busca semântica e híbrida usando o mesmo conjunto de perguntas, inspecionar os trechos recuperados e registrar a revisão humana das respostas.
+
+Cada instância trabalha com uma base de documentos. O repositório inclui uma [base fictícia de exemplo](documentos-fontes/) para experimentar o fluxo com três arquivos TXT.
+
+## Painel web
+
+A interface web é o painel de operação do Ragnar. Pelo navegador, é possível:
+
+- Configurar a pasta de documentos, os modelos do Ollama e a estratégia de busca.
+- Iniciar a indexação, acompanhar seu andamento e consultar as coleções e os arquivos do índice.
+- Fazer perguntas e inspecionar a resposta e os trechos recuperados.
+- Cadastrar perguntas de avaliação, executar e comparar avaliações e registrar revisões humanas.
+
+A CLI também permite operar o Ragnar pelo terminal. A interface web e a CLI consomem a mesma API HTTP.
+
+## Arquitetura e tecnologias
+
+| Parte | Tecnologia e responsabilidade |
+| --- | --- |
+| Frontend web | **TypeScript, React e Vite**. A interface consome a API HTTP. Quando o build web está disponível, o próprio FastAPI serve os arquivos estáticos do frontend. |
+| API e CLI | **Python 3.11+, FastAPI e Typer**. O FastAPI expõe as operações de configuração, indexação, consulta e avaliação, com documentação interativa via Swagger. A CLI, construída com Typer, funciona como cliente HTTP. |
+| Núcleo RAG | **Python, Haystack e Ollama**. O núcleo extrai texto de TXT, Markdown, PDF, DOCX e XLSX, divide o conteúdo em trechos e coordena a recuperação. O Ollama executa os modelos de embeddings e de geração configurados para a instância. |
+| Persistência | **Chroma, SQLite e YAML**. O Chroma armazena o índice vetorial. O SQLite registra perguntas, execuções e revisões de avaliação. O YAML guarda a configuração da instância. |
+| Empacotamento e testes | **Docker, pytest e Vitest**. O Docker empacota a API e o frontend. Os testes automatizados cobrem o backend e a interface web. |
+
+### Como uma pergunta vira resposta
+
+1. **Indexação.** O Ragnar extrai o texto dos documentos, divide o conteúdo em trechos e gera embeddings, que são representações vetoriais do texto. O índice associa cada trecho ao arquivo e à sua localização.
+2. **Recuperação.** Ao receber uma pergunta, o Ragnar busca trechos por similaridade semântica. Na estratégia híbrida, combina essa busca com a classificação lexical por termos usando BM25.
+3. **Geração.** O Ragnar envia a pergunta e os trechos recuperados ao modelo de linguagem. A API devolve a resposta e as fontes candidatas. Os trechos permitem conferir a resposta, e a correção é julgada na revisão humana.
+4. **Avaliação.** Em uma execução de avaliação, o sistema registra a configuração, as perguntas, os trechos e as respostas. O painel permite comparar duas execuções e examinar os resultados por pergunta.
+
+Para acompanhar a evolução do projeto, consulte o [plano de implementação](docs/plano-implementacao.md) e os registros das fases [1](docs/andamento-fase-1.md), [2](docs/andamento-fase-2.md), [3](docs/andamento-fase-3.md), [4](docs/andamento-fase-4.md) e [5](docs/andamento-fase-5.md).
 
 ## Executar a API
 

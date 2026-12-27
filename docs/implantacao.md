@@ -64,4 +64,16 @@ export RAGNAR_API_URL=https://ragnar.example.com
 
 O exemplo utiliza `httpx`, já dependência do projeto. Ele recebe a chave pelo ambiente, usa Basic com o usuário `ragnar` e envia `POST /ask`; o certificado HTTPS é verificado pelo cliente. Para teste estritamente local, use `RAGNAR_API_URL=http://127.0.0.1:8000`. Consulte `/docs` para os demais contratos. Não registre a chave nem respostas que possam conter dados sensíveis.
 
-O inventário dos metadados Python da imagem testada está em [licencas-imagem.md](licencas-imagem.md). A imagem-base, pacotes do sistema, frontend e modelos exigem revisão própria antes da distribuição. A resolução de dependências Python não está fixada por lockfile: reconstruções podem produzir versões diferentes.
+O inventário dos metadados Python da imagem testada está em [licencas-imagem.md](licencas-imagem.md). A imagem-base, pacotes do sistema, frontend e modelos exigem revisão própria antes da distribuição.
+
+## Dependências da imagem
+
+`requirements-production.txt` fixa versões e hashes das dependências Python da imagem, resolvidas para Python 3.12 em Linux amd64. O Docker instala esse arquivo com `--require-hashes` e instala o pacote Ragnar sem resolver novamente suas dependências. As imagens-base são identificadas por digest. A resolução deve ser gerada e validada novamente para outras plataformas e sempre que `pyproject.toml` mudar. Por exemplo, com `pip-tools` 7.7.0 instalado em um ambiente Python 3.12 Linux amd64:
+
+```bash
+pip-compile --generate-hashes --no-emit-index-url --output-file=requirements-production.txt pyproject.toml
+```
+
+Revise o resultado, audite as versões e reconstrua e teste a imagem após atualizar o lockfile ou os digests. A instalação do próprio pacote usa isolamento de build do pip, cujas dependências não são fixadas nesse arquivo. Pacotes do sistema instalados via `apt` também podem variar; o lockfile e os digests, sozinhos, não garantem builds idênticos.
+
+Os modelos são instalados separadamente. O `qwen3.5:4b` consultado declara [Apache 2.0](https://ollama.com/library/qwen3.5:4b/blobs/7339fa418c9a); o `embeddinggemma` está sujeito aos [termos Gemma](https://ollama.com/library/embeddinggemma:300m/blobs/1adbfec9dcf0), com condições de uso e distribuição. Confira os termos e a versão efetivamente usados antes da distribuição ou oferta como serviço.

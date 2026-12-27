@@ -43,3 +43,4 @@
 - API local: `.venv/bin/uvicorn ragnar.api:app --host 127.0.0.1 --port 8000`.
 - CLI: `.venv/bin/ragnar --help`, com a API em execução para os comandos operacionais.
 - Frontend: `npm ci --prefix frontend`; desenvolvimento com `npm --prefix frontend run dev` e API local em execução; build com `npm --prefix frontend run build`; testes com `npm --prefix frontend test`.
+- Versão: use `npm --prefix frontend version <versão> --no-git-tag-version` para atualizar o frontend, o pacote Python e a API. Revise e valide as alterações; commit, tag e push continuam dependendo de autorização explícita.

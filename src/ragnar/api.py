@@ -38,7 +38,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Ragnar", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Ragnar", version="0.1.2", lifespan=lifespan)
 
 
 @app.middleware('http')

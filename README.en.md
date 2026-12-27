@@ -130,6 +130,25 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
+## Versioning and publishing
+
+To publish a stable release, first update the version, review and test the changes, commit them, create a tag pointing to that commit, and push both. For example, for `0.1.3`, from the project root:
+
+```bash
+npm --prefix frontend version 0.1.3 --no-git-tag-version
+git diff
+.venv/bin/python -m pytest -q
+npm --prefix frontend test
+npm --prefix frontend run build
+git add frontend/package.json frontend/package-lock.json pyproject.toml src/ragnar/api.py
+git diff --cached
+git commit -m "Release v0.1.3"
+git tag -a v0.1.3 -m "Ragnar v0.1.3"
+git push --atomic origin main refs/tags/v0.1.3
+```
+
+`npm version` also accepts `patch`, `minor`, or `major` and synchronizes the frontend, Python package, and API versions. The `--no-git-tag-version` option leaves the commit and tag for the following steps. Include any other necessary files in the commit after reviewing them. This example publishes the `main` branch; adjust the destination when working on another branch.
+
 ## License
 
 Ragnar's code is available under the [MIT license](LICENSE). Dependencies and models retain their own licenses. See the [backend inventory](docs/licencas-dependencias.md), [frontend inventory](docs/licencas-frontend.md), and [Docker image inventory](docs/licencas-imagem.md). Also check the license of each model used with Ollama.
